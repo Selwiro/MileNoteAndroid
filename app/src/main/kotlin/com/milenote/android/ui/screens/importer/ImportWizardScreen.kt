@@ -88,9 +88,9 @@ import com.milenote.android.ui.theme.MileNoteDimens
 /**
  * 导入向导（二级页）：三步完成从文件到账本的导入。
  *
- * 1. 选择来源：里程志 CSV（回灌）/ 小熊油耗 XLS / 钱迹 XLSX-JSON（纯电当前车隐藏小熊）；
+ * 1. 选择来源：里程志 CSV（回灌）/ 小熊油耗 XLS / XLSX / 钱迹 XLSX-JSON（纯电当前车隐藏小熊）；
  * 2. 读取与预览：SAF 选文件（≤10 MB）→ 字段映射 → 逐行预览 / 排除 →
- *    油费冲突选择（默认小熊；纯电不显示，字段改用电价 / 充电量）→ 钱迹默认分类；
+ *    油费冲突选择（默认小熊；纯电不显示，字段改用电价 / 充电量）→ 钱迹 / 小熊费用记录默认分类；
  * 3. 确认：调用 `vm.applyImport` / `vm.restoreBackup`，展示结果。
  *
  * 账本备份 JSON 不在手动来源列表里：只在系统分享 JSON 进来时自动识别并恢复。
@@ -486,9 +486,9 @@ private fun SourceStep(wizard: ImportWizardState, ev: Boolean, onPick: () -> Uni
                 } else {
                     tr(
                         "里程志 CSV：先在「备份与还原」导出费用 CSV，改完再导入；" +
-                            "小熊油耗：XLS；钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。",
+                            "小熊油耗：XLS / XLSX；钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。",
                         "MileNote CSV: export the expense CSV from Backup & restore, edit it, then import " +
-                            "it here. Bear: XLS; Qianji: XLSX / JSON. Full backup JSON is only " +
+                            "it here. Bear: XLS / XLSX; Qianji: XLSX / JSON. Full backup JSON is only " +
                             "auto-detected when imported via system share.",
                     )
                 },
@@ -784,7 +784,20 @@ private fun TableOptionsCard(
                 )
             }
         }
-        if (wizard.source == ImportSource.QIANJI) {
+        if (wizard.source == ImportSource.QIANJI || wizard.bearExpenseSheet) {
+            if (wizard.bearExpenseSheet) {
+                Text(
+                    text = tr(
+                        "这是小熊油耗的「费用记录」表：分类按「费用类型名称」识别，" +
+                            "未识别的行可在这里选默认分类，或逐行修改。",
+                        "This is a Bear expense sheet: categories come from the expense type column. " +
+                            "Pick a default for unrecognized rows here, or edit rows one by one.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             WizardDropdown(
                 label = tr("无法识别的分类统一归入", "Group unrecognized categories as"),
                 selected = wizard.defaultCategory,
@@ -795,6 +808,8 @@ private fun TableOptionsCard(
         }
         if (wizard.source == ImportSource.CSV) {
             // 回灌不做油费口径重算：导入什么就是什么。
+        } else if (wizard.bearExpenseSheet) {
+            // 小熊费用记录表没有油费口径可选：保养 / 保险等按普通支出合并。
         } else if (ev) {
             // 纯电：导入的是充电支出，不存在「油费按哪个来源计成本」的口径选择。
             Text(

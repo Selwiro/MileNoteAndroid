@@ -40,14 +40,14 @@ data class ImportItem(
  */
 val FIELDS: Map<String, List<String>> = linkedMapOf(
     "projects" to listOf("项目", "保养项目", "维修项目", "美容项目"),
-    "location" to listOf("地点", "门店", "保养地点"),
+    "location" to listOf("地点", "门店", "保养地点", "加油站名称"),
     "date" to listOf("日期时间", "日期", "时间", "date", "交易时间"),
-    "category" to listOf("分类", "类别", "category", "一级分类"),
+    "category" to listOf("分类", "类别", "category", "一级分类", "费用类型名称"),
     "amount" to listOf("实付金额", "金额", "money", "支出金额", "机显金额"),
     "payable" to listOf("应付金额", "应付", "原价", "应收金额"),
     "discount" to listOf("优惠金额", "优惠", "折扣", "减免"),
     "unitPrice" to listOf("油价", "电价", "单价", "油单价", "电单价", "元/升", "元/度", "元/kWh", "价格"),
-    "fuelGrade" to listOf("燃油标号", "标号", "油品", "汽油标号", "fuelGrade"),
+    "fuelGrade" to listOf("燃油标号", "标号", "油品", "汽油标号", "油号", "fuelGrade"),
     "odometer" to listOf("总里程", "里程", "公里数", "odometer"),
     "liters" to listOf("加油量", "油量", "升数", "liters"),
     "kwh" to listOf("充电量", "电量", "千瓦时", "度电", "kWh"),
@@ -122,10 +122,11 @@ private fun textOrEmpty(row: List<Any?>, map: Map<String, Int?>, key: String): S
  * **行级能量种类**：一行只产一种能量记录（`liters` 与 `kwh` 互斥）。
  * 该行在「充电量 / 电量 / 度电」列有值、或文本（项目/备注/分类/地点）含「充电」→ 充电记录
  * （`kwh`、`fuelGrade = null`、`fillEnergyAmounts(ev = true)`）；否则按加油记录。
- * 小熊油耗导出只有加油行，强制按燃油口径。
+ * 小熊油耗的「油耗记录」表只有加油行，强制按燃油口径；xlsx 里的「费用记录」表
+ * （表头是「费用类型名称」而不是「分类」）按普通支出识别分类，不再强制「油费」。
  *
  * @param source `bear`（小熊油耗）或 `qianji`（钱迹）
- * @param defaultCategory 钱迹无法识别分类时的兜底（预览页下拉，默认跳过）
+ * @param defaultCategory 无法识别分类时的兜底（预览页下拉，默认跳过）
  * @param powertrain 当前车动力类型：`ev` 车的无能量量行按充电；`phev` 按行判定；缺省按燃油
  */
 fun importRows(
@@ -139,14 +140,16 @@ fun importRows(
     val rawCategory = textCell(row, map, "category")
     val type = textCell(row, map, "type").trim()
     val amount = Numbers.parse(rawCell(row, map, "amount"))
-    // 小熊油耗只有加油记录；钱迹 / 通用表格按行判断是加油还是充电。
+    // 小熊油耗：有分类列的是「费用记录」表（维修保养 / 保险 / 其它…），按普通支出导入；
+    // 没有分类列的「油耗记录」表仍按燃油口径。小熊导出没有充电行。
+    val bearExpenseSheet = source == "bear" && map["category"] != null
     val electric = source != "bear" && rowIsCharging(row, map, powertrain)
     // 里程志 CSV 带「记录编号」：沿用原 id，回灌时按 id 更新而不是新增。
     val recordId = textCell(row, map, "recordId").trim().take(200)
     var record = Record(
         id = recordId.ifEmpty { Ids.newId() },
         date = Dates.dateValue(rawCell(row, map, "date")),
-        category = if (source == "bear") {
+        category = if (source == "bear" && !bearExpenseSheet) {
             "油费"
         } else {
             Categories.categoryOf(rawCategory, customCategories).ifEmpty { defaultCategory }

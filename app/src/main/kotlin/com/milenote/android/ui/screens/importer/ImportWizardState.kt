@@ -154,6 +154,15 @@ internal class ImportWizardState(
     /** 当前车动力类型（`fuel` / `phev` / `ev`），行级能量种类按它判断。 */
     private val powertrain: String? get() = ledger?.vehicle?.powertrainKey
 
+    /**
+     * 当前预览是否是小熊油耗的「费用记录」表（有分类列，表头通常是「费用类型名称」）。
+     *
+     * 这类表按普通支出导入（分类来自费用类型名称），不再强制「油费」；
+     * 界面据此显示默认分类下拉并隐藏油费口径说明。
+     */
+    val bearExpenseSheet: Boolean
+        get() = source == ImportSource.BEAR && mapping["category"] != null
+
     // ---------- 来源与文件 ----------
 
     /**
@@ -311,7 +320,7 @@ internal class ImportWizardState(
                 )
             }
             val name = ensureExtension(rawName, if (jsonLike) "json" else "csv")
-            val data = withContext(Dispatchers.IO) {
+            var data = withContext(Dispatchers.IO) {
                 readSpreadsheet(bytes, name, allowJsonFallback = true)
             }
             val detected = detectSharedImportSource(name, data.headers, mimeType)
@@ -328,6 +337,10 @@ internal class ImportWizardState(
             sourceFileError(detected, bytes)?.let { throw ImportFileException(it) }
             if (detected == ImportSource.CSV) {
                 mileNoteCsvHeaderError(data.headers)?.let { throw ImportFileException(it) }
+            }
+            // 小熊 xlsx 常按车辆分表：优先当前车名对应的「油耗记录」表。
+            if (detected == ImportSource.BEAR) {
+                data = withContext(Dispatchers.IO) { withPreferredBearSheet(data, name, bytes) }
             }
             source = detected
             picked = PickedFile(name, bytes.size.toLong(), bytes)
@@ -408,8 +421,12 @@ internal class ImportWizardState(
                 }
 
                 ImportSource.BEAR, ImportSource.QIANJI, ImportSource.CSV -> {
-                    val data = withContext(Dispatchers.IO) {
+                    var data = withContext(Dispatchers.IO) {
                         readSpreadsheet(bytes, name, allowJsonFallback = src == ImportSource.QIANJI)
+                    }
+                    // 小熊 xlsx 常按车辆分表：优先当前车名对应的「油耗记录」表。
+                    if (src == ImportSource.BEAR) {
+                        data = withContext(Dispatchers.IO) { withPreferredBearSheet(data, name, bytes) }
                     }
                     // 里程志 CSV 按表头二次校验：扩展名不可信，缺列时给可读提示而不是导入成空账。
                     if (src == ImportSource.CSV) {
@@ -433,6 +450,23 @@ internal class ImportWizardState(
             busy = false
             busyMessage = null
         }
+    }
+
+    /**
+     * 小熊油耗 xlsx 多车导出：按当前车名预选工作表。
+     *
+     * 自动预选失败（表名读不到等）时保留第一张表，不影响用户在「工作表」下拉里手动切换。
+     */
+    private fun withPreferredBearSheet(
+        data: SpreadsheetData,
+        fileName: String,
+        bytes: ByteArray,
+    ): SpreadsheetData {
+        val preferred = preferredBearSheet(ledger?.vehicle?.name.orEmpty(), data.sheetNames) ?: return data
+        if (preferred == data.activeSheet) return data
+        return runCatching {
+            readSpreadsheetSheet(bytes, fileName, preferred, allowJsonFallback = false)
+        }.getOrDefault(data)
     }
 
     private fun setupSheet(data: SpreadsheetData) {
@@ -670,7 +704,8 @@ internal class ImportWizardState(
                         // 插混有油箱：加油行照常走油费口径，充电行（有 kwh、无 liters）由
                         // domain 的 `isFuelSourceRecord` 排除，不会被写 fuelCounted。
                         // 里程志 CSV 是「原样回灌」：不分油费口径，也不做覆盖删除（同编号原位更新）。
-                        val withFuelTank = hasFuelTank && src != ImportSource.CSV
+                        // 小熊「费用记录」表没有油费口径可选：保养 / 保险等按普通支出合并。
+                        val withFuelTank = hasFuelTank && src != ImportSource.CSV && !bearExpenseSheet
                         // 等待真实写库结果再展示成功：修复「先报成功、后写库失败」。
                         val written = vm.applyImportAwait(items, if (withFuelTank) fuelBasis else null, overwriteDuplicates)
                         undo = written.undo
@@ -705,8 +740,8 @@ internal class ImportWizardState(
                                 )
                             } else {
                                 tr(
-                                    "写入完成后可在「费用记录」查看；钱迹保养记录会按项目自动完成待办。",
-                                    "Open Records to review the result; Qianji service records auto-complete " +
+                                    "写入完成后可在「费用记录」查看；保养记录会按项目自动完成待办。",
+                                    "Open Records to review the result; service records auto-complete " +
                                         "matching to-dos by item.",
                                 )
                             },

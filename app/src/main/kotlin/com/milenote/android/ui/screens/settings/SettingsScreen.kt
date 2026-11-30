@@ -865,7 +865,7 @@ fun SettingsScreen(
                     )
 
                     SettingsPage.IMPORT -> ExternalImportPage(
-                        // 纯电当前车隐藏「小熊油耗」（只认加油 XLS），其它导入入口保留。
+                        // 纯电当前车隐藏「小熊油耗」（只认加油 XLS / XLSX），其它导入入口保留。
                         ev = activeCar?.isEv == true,
                         demo = state.demo,
                         onOpenImporter = { source -> onOpenImporter(source) },
@@ -1554,12 +1554,12 @@ private fun ExternalImportPage(
                     onClick = if (demo) null else ({ onOpenImporter("milenote") }),
                 )
                 SectionDivider()
-                // 小熊油耗只有加油记录（XLS），纯电车辆不适用；钱迹等入口保持不变。
+                // 小熊油耗是加油与费用记录（XLS / XLSX），纯电车辆不适用；钱迹等入口保持不变。
                 if (!ev) {
                     SettingsMenuRow(
                         icon = MileNoteIcons.CategoryFuel,
                         title = tr("小熊油耗", "Bear"),
-                        subtitle = if (demo) unavailable else tr("XLS · 导入加油记录", "XLS · Import fuel records"),
+                        subtitle = if (demo) unavailable else tr("XLS / XLSX · 加油与费用", "XLS / XLSX · Fuel & expenses"),
                         onClick = if (demo) null else ({ onOpenImporter("bear") }),
                     )
                     SectionDivider()

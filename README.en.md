@@ -129,7 +129,7 @@ Supported sources:
 | Source | Import formats |
 |---|---|
 | MileNote CSV (write-back) | CSV |
-| Bear | XLS |
+| Bear | XLS, XLSX |
 | Qianji | XLSX, JSON |
 | MileNote full backup | JSON |
 

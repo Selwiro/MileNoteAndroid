@@ -102,9 +102,9 @@ class ImportWizardSupportTest {
     private val csvBytes = "日期,金额\n2026-01-05,12".toByteArray()
 
     @Test
-    fun `bear import only accepts xls workbooks`() {
+    fun `bear import accepts xls and xlsx workbooks`() {
         assertNull(sourceFileError(ImportSource.BEAR, xlsBytes))
-        assertNotNull(sourceFileError(ImportSource.BEAR, xlsxBytes))
+        assertNull(sourceFileError(ImportSource.BEAR, xlsxBytes))
         assertNotNull(sourceFileError(ImportSource.BEAR, jsonBytes))
         assertNotNull(sourceFileError(ImportSource.BEAR, csvBytes))
     }
@@ -189,6 +189,44 @@ class ImportWizardSupportTest {
         assertEquals(
             ImportSource.QIANJI,
             detectSharedImportSource("unknown.csv", listOf("a", "b"), "text/csv"),
+        )
+    }
+
+    @Test
+    fun `shared import detects bear xlsx expense sheets by their headers`() {
+        assertEquals(
+            ImportSource.BEAR,
+            detectSharedImportSource(
+                "小熊油耗.xlsx",
+                listOf("日期时间", "费用类型名称", "金额", "备注"),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+        )
+        assertEquals(
+            ImportSource.BEAR,
+            detectSharedImportSource(
+                "export.xlsx",
+                listOf("日期时间", "总里程", "机显单价", "加油量", "油号"),
+                null,
+            ),
+        )
+    }
+
+    @Test
+    fun `bear multi car workbook prefers the current vehicle fuel sheet`() {
+        val sheets = listOf("示例车A-油耗记录", "示例车B-油耗记录", "示例车B-费用记录")
+
+        assertEquals("示例车B-油耗记录", preferredBearSheet("示例车B", sheets))
+        assertEquals("示例车B-油耗记录", preferredBearSheet("示例车b", sheets))
+        assertEquals("示例车A-油耗记录", preferredBearSheet("示例车A", sheets))
+        // 车名对不上 / 只有一张表 / 车名为空：保持第一张表。
+        assertNull(preferredBearSheet("示例车C", sheets))
+        assertNull(preferredBearSheet("", sheets))
+        assertNull(preferredBearSheet("示例车B", listOf("示例车B-油耗记录")))
+        // 同一辆车同时有油耗与费用表时优先油耗记录。
+        assertEquals(
+            "A-油耗记录",
+            preferredBearSheet("A", listOf("B-油耗记录", "A-费用记录", "A-油耗记录")),
         )
     }
 

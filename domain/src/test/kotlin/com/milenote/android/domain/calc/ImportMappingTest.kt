@@ -93,6 +93,64 @@ class ImportMappingTest {
     }
 
     @Test
+    fun `bear xlsx fuel sheet maps station grade and keeps fuel category`() {
+        val headers = listOf(
+            "日期时间", "总里程", "机显单价", "加油量", "机显金额", "实付金额",
+            "油号", "加满", "亮灯", "漏记", "油耗", "加油站名称", "备注",
+        )
+        val items = normalizeImport(
+            listOf(
+                listOf(
+                    "2026-01-02 08:30:00", "12345", "7.50", "30.00", "225.00", "220.00",
+                    "92#", "是", "是", "否", "0.00", "示例加油站", null,
+                ),
+            ),
+            detectMap(headers),
+            "bear",
+        )
+        val item = items[0]
+        val record = item.record
+
+        assertEquals("", item.error)
+        assertEquals("油费", record.category)
+        assertEquals("小熊油耗", record.source)
+        assertEquals(220.0, record.amount, 1e-9)
+        assertEquals(30.0, record.liters!!, 1e-9)
+        assertEquals(12345.0, record.odometer!!, 1e-9)
+        assertEquals("92#", record.fuelGrade)
+        assertEquals("示例加油站", record.location)
+        assertEquals(true, record.full)
+        assertNull(record.reportedRate)
+    }
+
+    @Test
+    fun `bear xlsx expense sheet maps expense type to category`() {
+        val headers = listOf("日期时间", "费用类型名称", "金额", "备注")
+        val items = normalizeImport(
+            listOf(
+                listOf("2026-01-03 10:00:00", "保险和交通规费", "600.00", null),
+                listOf("2026-01-04 11:00:00", "维修保养", "150.00", null),
+                listOf("2026-01-05 12:00:00", "其它", "80.00", "年检"),
+            ),
+            detectMap(headers),
+            "bear",
+            defaultCategory = "汽车用品",
+        )
+
+        assertEquals("保险", items[0].record.category)
+        assertEquals(600.0, items[0].record.amount, 1e-9)
+        assertEquals("小熊油耗", items[0].record.source)
+        assertNull(items[0].record.liters)
+        assertEquals("", items[0].error)
+        // 维修保养归一为保养；小熊费用记录没有总里程，按保养必填规则报错（与钱迹一致）。
+        assertEquals("保养", items[1].record.category)
+        assertEquals("保养记录请填写总里程", items[1].error)
+        // 未识别的「其它」落到默认分类。
+        assertEquals("汽车用品", items[2].record.category)
+        assertEquals("", items[2].error)
+    }
+
+    @Test
     fun `bear rate without liters becomes manual record`() {
         val headers = listOf("日期", "油耗", "金额")
         val items = normalizeImport(

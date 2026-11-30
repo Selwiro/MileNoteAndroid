@@ -43,7 +43,7 @@ internal enum class ImportSource(val key: String) {
     val title: String
         get() = when (this) {
             BACKUP -> tr("完整备份 JSON", "Full backup JSON")
-            BEAR -> tr("小熊油耗 XLS", "Bear XLS")
+            BEAR -> tr("小熊油耗 XLS / XLSX", "Bear XLS / XLSX")
             QIANJI -> tr("钱迹 XLSX / JSON", "Qianji XLSX / JSON")
             CSV -> tr("里程志 CSV（回灌）", "MileNote CSV (write-back)")
         }
@@ -55,10 +55,7 @@ internal enum class ImportSource(val key: String) {
                 "恢复完整备份（version 2 或旧版单车）",
                 "Restore a full backup (version 2 or legacy single-car)",
             )
-            BEAR -> tr(
-                "加油记录 → 油费，按满箱法统计",
-                "Refuel records → fuel expenses, counted with the full-tank method",
-            )
+            BEAR -> tr("加油与费用记录", "Fuel and expense records")
             QIANJI -> tr(
                 "支出记录 → 费用，可自动完成保养待办",
                 "Expense records → expenses; can auto-complete service to-dos",
@@ -99,8 +96,9 @@ internal val MANUAL_IMPORT_SOURCES: List<ImportSource> = listOf(
 /**
  * 系统分享（ACTION_SEND）进来的文件 → 来源识别（纯函数，便于单测）。
  *
- * 顺序：里程志 CSV（有「记录编号」，或「来源 + 分类 + 日期」）→ 小熊（总里程 / 加油量 / 日期时间）
- * → 钱迹（时间 / 类型 / 金额）→ 文件名与 MIME 兜底 → 默认钱迹（界面可切回来源选择）。
+ * 顺序：里程志 CSV（有「记录编号」，或「来源 + 分类 + 日期」）→ 小熊（总里程 / 加油量 / 日期时间，
+ * 或 xlsx 费用记录表的「费用类型名称 / 加油站名称」）→ 钱迹（时间 / 类型 / 金额）→ 文件名与 MIME 兜底
+ * → 默认钱迹（界面可切回来源选择）。
  */
 internal fun detectSharedImportSource(
     fileName: String,
@@ -114,7 +112,11 @@ internal fun detectSharedImportSource(
     ) {
         return ImportSource.CSV
     }
-    if (trimmedHeaders.any { it == "总里程" || it == "加油量" || it == "日期时间" }) {
+    if (trimmedHeaders.any {
+            it == "总里程" || it == "加油量" || it == "日期时间" ||
+                it == "费用类型名称" || it == "加油站名称" || it == "机显单价"
+        }
+    ) {
         return ImportSource.BEAR
     }
     if (trimmedHeaders.any { it == "时间" || it == "类型" || it == "金额" }) {
@@ -142,6 +144,20 @@ internal fun detectSharedImportSource(
  */
 internal fun manualImportSources(ev: Boolean): List<ImportSource> =
     if (ev) MANUAL_IMPORT_SOURCES.filter { it != ImportSource.BEAR } else MANUAL_IMPORT_SOURCES
+
+/**
+ * 小熊油耗 xlsx 多车导出：按当前车名预选工作表（纯函数，便于单测）。
+ *
+ * 小熊导出每辆车一张「<车名>-油耗记录」表，可能还有一张「<车名>-费用记录」。
+ * 表名以当前车名开头时优先「油耗记录」；没有匹配返回 null（保持第一张可见表）。
+ */
+internal fun preferredBearSheet(vehicleName: String, sheetNames: List<String>): String? {
+    val name = vehicleName.trim()
+    if (name.isEmpty() || sheetNames.size <= 1) return null
+    val matches = sheetNames.filter { it.trim().startsWith(name, ignoreCase = true) }
+    if (matches.isEmpty()) return null
+    return matches.firstOrNull { it.contains("油耗") } ?: matches.first()
+}
 
 /** 备份文件上限：与导出 / WebDAV 共用 [LedgerLimits.MAX_PLAIN_BYTES]（1.0 审查 #12）。 */
 internal const val BACKUP_MAX_BYTES: Long = LedgerLimits.MAX_PLAIN_BYTES
@@ -322,7 +338,7 @@ internal fun readSheetNames(bytes: ByteArray, fileName: String): List<String> {
 
 /**
  * 来源允许的导入格式校验（按内容判定，不只看扩展名）：
- * - 小熊油耗：只接受 Excel 97-2003 工作簿（OLE2/BIFF8 的 `.xls`）；
+ * - 小熊油耗：接受 Excel 工作簿（OLE2/BIFF8 的 `.xls` 或 OOXML 的 `.xlsx`）；
  * - 钱迹：接受 XLSX 工作簿，或内容是 JSON 的文本（钱迹的「JSON 导出」也可能存成 `.txt`）；
  * - 账本备份：格式由 [inspectBackup] 校验，这里不限制。
  *
@@ -331,12 +347,12 @@ internal fun readSheetNames(bytes: ByteArray, fileName: String): List<String> {
 internal fun sourceFileError(source: ImportSource, bytes: ByteArray): String? = when (source) {
     ImportSource.BACKUP -> null
 
-    ImportSource.BEAR -> if (isOle2Signature(bytes)) {
+    ImportSource.BEAR -> if (isOle2Signature(bytes) || isXlsxSignature(bytes)) {
         null
     } else {
         tr(
-            "小熊油耗只支持 Excel 97-2003 工作簿（.xls），当前文件不是有效的 .xls；请在小熊油耗里导出 Excel 后重试",
-            "Bear imports accept only Excel 97-2003 workbooks (.xls). This file isn't a valid .xls — export Excel from Bear and try again",
+            "小熊油耗只支持 Excel 工作簿（.xls / .xlsx），当前文件不是有效的 Excel 文件；请在小熊油耗里导出 Excel 后重试",
+            "Bear imports accept only Excel workbooks (.xls / .xlsx). This file isn't a valid Excel file — export Excel from Bear and try again",
         )
     }
 
