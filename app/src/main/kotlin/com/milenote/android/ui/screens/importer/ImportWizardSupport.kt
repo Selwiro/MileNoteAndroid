@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import com.milenote.android.domain.backup.BackupCodec
 import com.milenote.android.domain.backup.BackupException
 import com.milenote.android.domain.backup.BackupPayload
+import com.milenote.android.domain.backup.ImportUndo
+import com.milenote.android.domain.model.Ledger
 import com.milenote.android.domain.calc.Categories
 import com.milenote.android.domain.format.Format
 import com.milenote.android.domain.import.FIELDS
@@ -176,6 +178,50 @@ internal val TABLE_MAX_BYTES: Long = SpreadsheetLimits.MAX_FILE_BYTES
 
 /** 预览最多渲染的行数（其余只提示数量，避免长列表卡顿）。 */
 internal const val PREVIEW_ROW_LIMIT: Int = 200
+
+// ---------------------------------------------------------------------------------------------
+// 多工作表会话
+// ---------------------------------------------------------------------------------------------
+
+/** 一张工作表在一次导入会话里的状态。 */
+internal enum class SheetStatus { PENDING, IMPORTED, SKIPPED }
+
+/**
+ * 一张工作表的导入进度。
+ *
+ * 多工作表工作簿导入完一张后不结束，而是回到会话页继续处理下一张；
+ * 每张表保留自己的统计与撤销依据，供「撤销上一步」逐张反做。
+ */
+internal data class SheetProgress(
+    val name: String,
+    val status: SheetStatus = SheetStatus.PENDING,
+    /** 导入到哪辆车（已导入时有效；待导入时为空，按表名建议）。 */
+    val targetCarId: String = "",
+    val targetCarName: String = "",
+    val added: Int = 0,
+    val merged: Int = 0,
+    val skipped: Int = 0,
+    val overwritten: Int = 0,
+    val completedServices: Int = 0,
+    /** 缺总里程、因此没有自动完成保养待办的保养行数。 */
+    val missingOdometer: Int = 0,
+    val recordIds: Set<String> = emptySet(),
+    val undo: ImportUndo? = null,
+)
+
+/** 从工作表名推断车名：`示例车A-油耗记录` → `示例车A`；没有分隔符时返回空串。 */
+internal fun sheetVehicleName(sheetName: String): String {
+    val trimmed = sheetName.trim()
+    val index = trimmed.indexOfFirst { it in BEAR_SHEET_SEPARATORS }
+    return if (index > 0) trimmed.substring(0, index).trim() else ""
+}
+
+/** 车名与工作表前缀是否匹配（忽略大小写、去空白）。 */
+internal fun carMatchesSheetName(carName: String, sheetName: String): Boolean {
+    val prefix = sheetVehicleName(sheetName)
+    if (prefix.isEmpty()) return false
+    return carName.trim().equals(prefix, ignoreCase = true)
+}
 
 // ---------------------------------------------------------------------------------------------
 // 值对象

@@ -252,6 +252,18 @@ class ImportWizardSupportTest {
     }
 
     @Test
+    fun `sheet vehicle name and car match use separators`() {
+        assertEquals("示例车A", sheetVehicleName("示例车A-油耗记录"))
+        assertEquals("示例车B", sheetVehicleName("示例车B-费用记录"))
+        assertEquals("", sheetVehicleName("油耗记录"))
+
+        assertTrue(carMatchesSheetName("示例车A", "示例车A-油耗记录"))
+        assertTrue(carMatchesSheetName("示例车a", "示例车A-费用记录"))
+        assertFalse(carMatchesSheetName("示例", "示例车A-油耗记录"))
+        assertFalse(carMatchesSheetName("", "示例车A-油耗记录"))
+    }
+
+    @Test
     fun `milenote hidden columns stay out of field mapping`() {
         val order = importFieldOrder(ev = false)
         assertFalse(order.contains("recordId"))

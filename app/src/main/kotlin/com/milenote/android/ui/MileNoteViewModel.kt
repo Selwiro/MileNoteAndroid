@@ -1245,13 +1245,13 @@ class MileNoteViewModel(
      *
      * 同名分类此前被删除（隐藏）过时顺带解除隐藏，避免「新增了却不出现在候选里」。
      */
-    fun addCustomCategory(name: String) {
+    fun addCustomCategory(name: String, targetCarId: String? = null) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         val key = Categories.normalize(trimmed)
         viewModelScope.launch {
             repository.update(syncHistory = false) { garage ->
-                updateActive(garage) { ledger ->
+                updateCar(garage, targetCarId) { ledger ->
                     val categories = if (ledger.customCategories.orEmpty().contains(trimmed)) {
                         ledger.customCategories.orEmpty()
                     } else {
@@ -1562,10 +1562,11 @@ class MileNoteViewModel(
         items: List<ImportItem>,
         fuelBasis: String? = null,
         overwriteDuplicates: Boolean = false,
+        targetCarId: String? = null,
     ) {
         viewModelScope.launch {
             try {
-                val written = performImport(items, fuelBasis, overwriteDuplicates)
+                val written = performImport(items, fuelBasis, overwriteDuplicates, targetCarId)
                 _state.value = _state.value.copy(message = importSummaryText(written))
             } catch (e: Exception) {
                 _state.value = _state.value.copy(message = tr("导入失败：%s", "Import failed: %s", e.message))
@@ -1585,7 +1586,8 @@ class MileNoteViewModel(
         items: List<ImportItem>,
         fuelBasis: String? = null,
         overwriteDuplicates: Boolean = false,
-    ): ImportWriteResult = performImport(items, fuelBasis, overwriteDuplicates)
+        targetCarId: String? = null,
+    ): ImportWriteResult = performImport(items, fuelBasis, overwriteDuplicates, targetCarId)
 
     private fun importSummaryText(written: ImportWriteResult): String {
         val extra = if (written.completedServices > 0) {
@@ -1605,6 +1607,7 @@ class MileNoteViewModel(
         items: List<ImportItem>,
         fuelBasis: String?,
         overwriteDuplicates: Boolean,
+        targetCarId: String?,
     ): ImportWriteResult {
         if (_state.value.demo) {
             throw IllegalStateException(
@@ -1624,11 +1627,15 @@ class MileNoteViewModel(
         // 撤销依据在**同一把锁内**取：transform 收到的就是写入前的账本，成功后再拿写入后的，
         // 两者对比得到本次导入真正改动过的记录 / 提醒（#5）。不再另拍整库快照。
         var before: Garage? = null
-        var targetCarId: String? = null
+        var resolvedCarId: String? = null
         val written = repository.save(syncHistory = true) { garage ->
                     before = garage
-                    targetCarId = garage.activeCar?.id
-                    updateActive(garage) { ledger ->
+                    val target = targetCarId
+                        ?.let { id -> garage.cars.firstOrNull { it.id == id } }
+                        ?: garage.activeCar
+                    resolvedCarId = target?.id
+                    if (target == null) return@save garage
+                    updateCar(garage, target.id) { ledger ->
                         // 覆盖模式：先移除命中的旧记录，再走正常合并把导入数据写回。
                         // 复用旧 id / 口径字段，保住「提醒 → 记录」的关联（B17）。
                         val reused = LinkedHashMap<String, Record>()
@@ -1689,7 +1696,7 @@ class MileNoteViewModel(
             throw IllegalStateException(written.message)
         }
         val afterGarage = (written as SaveResult.Ok).garage
-        val carId = targetCarId
+        val carId = resolvedCarId
         val undo = carId?.let { id ->
             buildImportUndo(
                 carId = id,

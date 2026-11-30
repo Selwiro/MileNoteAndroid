@@ -405,6 +405,19 @@ fun MileNoteApp(vm: MileNoteViewModel) {
                         navController.popBackStack()
                         navController.navigate(Routes.RECORDS)
                     },
+                    onCreateVehicle = {
+                        navController.popBackStack()
+                        navController.navigate(
+                            Routes.settingsPageRoute(
+                                com.milenote.android.ui.screens.settings.SettingsPage.VEHICLES.key,
+                            ),
+                        )
+                    },
+                    onViewTargetCar = { id ->
+                        // 不自动切车：只有用户点「查看该车」才切到目标车。
+                        vm.selectVehicle(id)
+                        navController.popBackStack()
+                    },
                     modifier = Modifier.padding(inner),
                 )
             }

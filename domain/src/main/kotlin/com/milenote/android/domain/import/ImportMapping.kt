@@ -136,6 +136,7 @@ fun importRows(
     defaultCategory: String = "",
     customCategories: List<String> = emptyList(),
     powertrain: String? = null,
+    requireServiceOdometer: Boolean = true,
 ): List<ImportItem> = rows.mapIndexed { i, row ->
     val rawCategory = textCell(row, map, "category")
     val type = textCell(row, map, "type").trim()
@@ -181,7 +182,7 @@ fun importRows(
     val error = if (TYPE_SKIP.containsMatchIn(type)) {
         "非支出记录，已跳过"
     } else {
-        validateRecord(record, customCategories, requireServiceOdometer = true, requirePlausibleDate = true)
+        validateRecord(record, customCategories, requireServiceOdometer = requireServiceOdometer, requirePlausibleDate = true)
     }
     ImportItem(row = i + 2, record = record, error = error, rawCategory = rawCategory)
 }
@@ -234,6 +235,7 @@ fun importRows(
     defaultCategory: String = "",
     customCategories: List<String> = emptyList(),
     powertrain: String? = null,
+    requireServiceOdometer: Boolean = true,
 ): List<ImportItem> = importRows(
     data.rows,
     detectMap(data.headers),
@@ -241,6 +243,7 @@ fun importRows(
     defaultCategory,
     customCategories,
     powertrain,
+    requireServiceOdometer,
 )
 
 /** 兼容旧调用（二值 `ev`）。新代码请用 `importRows(data, ...)`。 */
@@ -274,7 +277,16 @@ fun normalizeImport(
     defaultCategory: String = "",
     customCategories: List<String> = emptyList(),
     powertrain: String? = null,
-): List<ImportItem> = importRows(rows, map, source, defaultCategory, customCategories, powertrain)
+    requireServiceOdometer: Boolean = true,
+): List<ImportItem> = importRows(
+    rows,
+    map,
+    source,
+    defaultCategory,
+    customCategories,
+    powertrain,
+    requireServiceOdometer,
+)
     .mapIndexed { i, item ->
         var record = inferServiceNote(
             item.record.copy(
@@ -303,7 +315,7 @@ fun normalizeImport(
         val error = when {
             TYPE_SKIP.containsMatchIn(type) -> "非支出记录，已跳过"
             currency !in setOf("CNY", "人民币", "RMB", "") -> "非人民币记录，请先换算"
-            else -> validateRecord(record, customCategories, requireServiceOdometer = true, requirePlausibleDate = true)
+            else -> validateRecord(record, customCategories, requireServiceOdometer = requireServiceOdometer, requirePlausibleDate = true)
         }
         item.copy(record = record, error = error)
     }
@@ -315,6 +327,7 @@ fun normalizeImport(
     defaultCategory: String = "",
     customCategories: List<String> = emptyList(),
     powertrain: String? = null,
+    requireServiceOdometer: Boolean = true,
 ): List<ImportItem> = normalizeImport(
     data.rows,
     detectMap(data.headers),
@@ -322,6 +335,7 @@ fun normalizeImport(
     defaultCategory,
     customCategories,
     powertrain,
+    requireServiceOdometer,
 )
 
 /** 兼容旧调用（单元格版，二值 `ev`）。 */

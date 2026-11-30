@@ -74,6 +74,24 @@ class ImportRowEditsTest {
     // ---------- 单行编辑 ----------
 
     @Test
+    fun `relaxed service odometer allows a maintenance row without odometer`() {
+        val maintenance = item(
+            record(amount = 300.0, category = "保养"),
+            error = "保养记录请填写总里程",
+        )
+        val strict = applyRowEdit(maintenance, ImportRowEdit(amount = "300"), emptyList())
+        assertEquals("保养记录请填写总里程", strict.error)
+
+        val relaxed = applyRowEdit(
+            maintenance,
+            ImportRowEdit(amount = "300"),
+            emptyList(),
+            requireServiceOdometer = false,
+        )
+        assertEquals("", relaxed.error)
+    }
+
+    @Test
     fun `editing amount turns an invalid row into a valid one`() {
         val invalid = item(record(amount = 0.0), error = "金额必须大于 0")
         assertFalse(invalid.error.isEmpty())

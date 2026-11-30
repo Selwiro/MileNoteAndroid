@@ -67,6 +67,7 @@ internal fun applyRowEdit(
     item: ImportItem,
     edit: ImportRowEdit?,
     customCategories: List<String> = emptyList(),
+    requireServiceOdometer: Boolean = true,
 ): ImportItem {
     if (edit == null || edit.isEmpty) return item
     var record = item.record
@@ -84,7 +85,7 @@ internal fun applyRowEdit(
     val error = if (item.error in NON_EDITABLE_IMPORT_ERRORS) {
         item.error
     } else {
-        validateRecord(record, customCategories, requireServiceOdometer = true, requirePlausibleDate = true)
+        validateRecord(record, customCategories, requireServiceOdometer = requireServiceOdometer, requirePlausibleDate = true)
     }
     return item.copy(record = record, error = error)
 }
@@ -94,8 +95,13 @@ internal fun applyRowEdits(
     items: List<ImportItem>,
     edits: Map<Int, ImportRowEdit>,
     customCategories: List<String> = emptyList(),
+    requireServiceOdometer: Boolean = true,
 ): List<ImportItem> =
-    if (edits.isEmpty()) items else items.map { applyRowEdit(it, edits[it.row], customCategories) }
+    if (edits.isEmpty()) {
+        items
+    } else {
+        items.map { applyRowEdit(it, edits[it.row], customCategories, requireServiceOdometer) }
+    }
 
 // ---------------------------------------------------------------------------------------------
 // 预览生成（纯函数，wizard 实际调用）
@@ -137,6 +143,7 @@ internal fun buildImportPreview(
     edits: Map<Int, ImportRowEdit> = emptyMap(),
     excludedRows: Set<Int> = emptySet(),
     existingRecords: List<Record> = emptyList(),
+    requireServiceOdometer: Boolean = true,
 ): ImportPreview {
     val normalized = normalizeImport(
         rows = rows,
@@ -146,8 +153,9 @@ internal fun buildImportPreview(
         customCategories = customCategories,
         // 显式传入的 powertrain 优先；只传 ev 的旧调用按二值折算。
         powertrain = powertrain ?: if (ev) POWERTRAIN_EV else null,
+        requireServiceOdometer = requireServiceOdometer,
     )
-    val edited = applyRowEdits(normalized, edits, customCategories)
+    val edited = applyRowEdits(normalized, edits, customCategories, requireServiceOdometer)
     val marked = markExcludedRows(edited, excludedRows)
     return ImportPreview(
         items = marked,

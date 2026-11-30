@@ -7,14 +7,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.milenote.android.domain.backup.ImportUndo
+import com.milenote.android.domain.calc.Categories
+import com.milenote.android.domain.calc.ODOMETER_REQUIRED_CATEGORIES
 import com.milenote.android.domain.calc.mergeFuelBatch
 import com.milenote.android.domain.calc.mergeImported
 import com.milenote.android.domain.import.ImportItem
 import com.milenote.android.domain.import.detectMap
 import com.milenote.android.domain.import.file.SpreadsheetData
+import com.milenote.android.domain.model.Ledger
 import com.milenote.android.domain.model.hasFuel
 import com.milenote.android.domain.model.isEv
 import com.milenote.android.domain.model.powertrainKey
+import com.milenote.android.i18n.DataLabels
 import com.milenote.android.i18n.vehicleCountText
 import com.milenote.android.i18n.vehiclesText
 import com.milenote.android.i18n.recordsText
@@ -47,6 +51,22 @@ internal class ImportWizardState(
 
     var source by mutableStateOf<ImportSource?>(null)
         private set
+
+    /** 目标车辆；null 表示跟随当前车。 */
+    var targetCarId by mutableStateOf<String?>(null)
+        private set
+
+    /** 多工作表会话进度；单表文件只有一个元素。 */
+    var sheetProgress by mutableStateOf<List<SheetProgress>>(emptyList())
+        private set
+
+    /** 会话级提示（例如撤销结果），显示在预览 / 结果页顶部。 */
+    var sessionMessage by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        targetCarId = vm.state.value.activeCar?.id
+    }
 
     /** 是否由系统分享进入（用于顶部「来自分享」提示）。 */
     var fromShare by mutableStateOf(false)
@@ -131,17 +151,46 @@ internal class ImportWizardState(
     var undo by mutableStateOf<ImportUndo?>(null)
         private set
 
-    /** 结果页据此显示「撤销本次导入」。 */
+    /** 结果页据此显示「撤销上一步」。 */
     val canUndoImport: Boolean
-        get() = undo != null
+        get() = canUndoLastStep
 
-    /** 本次导入实际新增 / 更新过的记录编号（结果页「查看本次记录」用）。 */
+    /** 本次会话实际新增 / 更新过的记录编号（结果页「查看本次记录」用）。 */
     val importedRecordIds: Set<String>
-        get() = undo?.touched?.keys.orEmpty()
+        get() = sheetProgress.flatMap { it.recordIds }.toSet()
 
     private var previewGeneration = 0
 
-    private val ledger get() = vm.state.value.activeCar
+    /** 当前所有车辆（目标车下拉用）。 */
+    val cars: List<Ledger> get() = vm.state.value.garage?.cars.orEmpty()
+
+    /** 本次导入的目标车；id 失效时回退当前车。 */
+    val targetLedger: Ledger? get() = cars.firstOrNull { it.id == targetCarId } ?: vm.state.value.activeCar
+
+    val targetCarName: String get() = DataLabels.vehicleName(targetLedger?.vehicle?.name.orEmpty())
+
+    val targetIsEv: Boolean get() = targetLedger?.isEv == true
+
+    val targetIsActiveCar: Boolean
+        get() = targetCarId == null || targetCarId == vm.state.value.activeCar?.id
+
+    val hasCars: Boolean get() = cars.isNotEmpty()
+
+    val hasPendingSheets: Boolean get() = sheetProgress.any { it.status == SheetStatus.PENDING }
+
+    val canUndoLastStep: Boolean
+        get() = sheetProgress.any { it.status == SheetStatus.IMPORTED && it.undo != null }
+
+    /** 当前工作表名推断出的车名（如 `示例车A-油耗记录` → `示例车A`）。 */
+    val suggestedCarName: String get() = sheetVehicleName(sheetData?.activeSheet.orEmpty())
+
+    /** 推断出的车名还没有对应车辆。 */
+    val suggestedCarMissing: Boolean
+        get() = source == ImportSource.BEAR &&
+            suggestedCarName.isNotEmpty() &&
+            cars.none { carMatchesSheetName(it.vehicle.name, sheetData?.activeSheet.orEmpty()) }
+
+    private val ledger get() = targetLedger
     private val records get() = ledger?.records.orEmpty()
     private val customCategories get() = ledger?.customCategories.orEmpty()
 
@@ -171,7 +220,14 @@ internal class ImportWizardState(
      * @return false 表示当前动力类型不支持该来源（原因已写入 [error]，调用方不应再打开文件选择器）。
      */
     fun selectSource(value: ImportSource): Boolean {
-        // 纯电当前车不提供小熊油耗（加油记录对纯电无意义）。
+        if (!hasCars) {
+            error = tr(
+                "还没有车辆，请先创建车辆信息，再进行导入",
+                "Create a vehicle before importing",
+            )
+            return false
+        }
+        // 纯电目标车不提供小熊油耗（加油记录对纯电无意义）。
         if (isEv && value == ImportSource.BEAR) {
             error = tr(
                 "纯电车辆不支持小熊油耗导入，请选择钱迹或完整备份",
@@ -189,6 +245,10 @@ internal class ImportWizardState(
         error = message
     }
 
+    fun dismissSessionMessage() {
+        sessionMessage = null
+    }
+
     fun resetFile() {
         picked = null
         sheetData = null
@@ -203,6 +263,9 @@ internal class ImportWizardState(
         backupPreview = null
         backupText = null
         result = null
+        undo = null
+        sheetProgress = emptyList()
+        sessionMessage = null
         error = null
         previewGeneration++
     }
@@ -473,11 +536,28 @@ internal class ImportWizardState(
 
     private fun setupSheet(data: SpreadsheetData) {
         sheetData = data
-        sheetNames = data.sheetNames.ifEmpty {
+        val names = data.sheetNames.ifEmpty {
             listOf(data.activeSheet).filter { it.isNotBlank() }
         }
+        sheetNames = names
+        // 换文件时重建会话进度；同一文件内切表时保留已导入 / 已跳过的状态。
+        if (sheetProgress.map { it.name } != names) {
+            sheetProgress = names.map { SheetProgress(it) }
+        }
+        if (targetCarId == null) targetCarId = vm.state.value.activeCar?.id
+        ensureValidTargetForSource()
         mapping = detectMap(data.headers)
         defaultCategory = ""
+    }
+
+    /**
+     * 目标车必须能接住当前来源：小熊油耗不能导入纯电车辆。
+     * 目标车是纯电但还有其他油车时自动退到第一辆油车，避免选完来源后才报错。
+     */
+    private fun ensureValidTargetForSource() {
+        if (source != ImportSource.BEAR || !targetIsEv) return
+        val fuelCar = cars.firstOrNull { !it.isEv } ?: return
+        targetCarId = fuelCar.id
     }
 
     /**
@@ -622,6 +702,8 @@ internal class ImportWizardState(
                         edits = currentEdits,
                         excludedRows = currentExcluded,
                         existingRecords = base,
+                        // 导入允许保养记录缺总里程：只记支出，不自动完成保养待办（见 completeImportedServices）。
+                        requireServiceOdometer = false,
                     )
                 }
                 if (generation != previewGeneration) return@launch
@@ -709,8 +791,38 @@ internal class ImportWizardState(
                         // 小熊「费用记录」表没有油费口径可选：保养 / 保险等按普通支出合并。
                         val withFuelTank = hasFuelTank && src != ImportSource.CSV && !bearExpenseSheet
                         // 等待真实写库结果再展示成功：修复「先报成功、后写库失败」。
-                        val written = vm.applyImportAwait(items, if (withFuelTank) fuelBasis else null, overwriteDuplicates)
+                        val written = vm.applyImportAwait(
+                            items,
+                            if (withFuelTank) fuelBasis else null,
+                            overwriteDuplicates,
+                            targetCarId = targetCarId,
+                        )
                         undo = written.undo
+                        val missingOdometer = items.count {
+                            it.isValid &&
+                                Categories.normalize(it.record.category) in ODOMETER_REQUIRED_CATEGORIES &&
+                                it.record.odometer == null
+                        }
+                        val currentSheet = sheetData?.activeSheet.orEmpty()
+                        val progress = SheetProgress(
+                            name = currentSheet,
+                            status = SheetStatus.IMPORTED,
+                            targetCarId = targetCarId.orEmpty(),
+                            targetCarName = targetCarName,
+                            added = written.added,
+                            merged = written.merged,
+                            skipped = written.skipped,
+                            overwritten = written.overwritten,
+                            completedServices = written.completedServices,
+                            missingOdometer = missingOdometer,
+                            recordIds = written.undo?.touched?.keys.orEmpty(),
+                            undo = written.undo,
+                        )
+                        sheetProgress = if (sheetProgress.any { it.name == currentSheet }) {
+                            sheetProgress.map { if (it.name == currentSheet) progress else it }
+                        } else {
+                            sheetProgress + progress
+                        }
                         result = WizardResult(
                             title = if (overwriteDuplicates) {
                                 tr("导入完成（已覆盖重复）", "Import complete (duplicates overwritten)")
@@ -733,17 +845,37 @@ internal class ImportWizardState(
                                 if (written.completedServices > 0) {
                                     add(tr("自动完成 %d 项保养", "%d service items auto-completed", written.completedServices))
                                 }
+                                if (missingOdometer > 0) {
+                                    add(
+                                        tr(
+                                            "其中 %d 条保养缺总里程，未自动完成保养待办",
+                                            "%d maintenance rows have no odometer and did not auto-complete to-dos",
+                                            missingOdometer,
+                                        ),
+                                    )
+                                }
                             },
-                            note = if (src == ImportSource.CSV) {
-                                tr(
+                            note = when {
+                                src == ImportSource.CSV -> tr(
                                     "带「记录编号」的行已原位更新（保养记录与提醒的关联保留）；其余行按判重规则新增或跳过。",
                                     "Rows with a record ID were updated in place (service-record links are kept); " +
                                         "other rows are added or skipped by the usual duplicate rules.",
                                 )
-                            } else {
-                                tr(
-                                    "写入完成后可在「费用记录」查看；保养记录会按项目自动完成待办。",
-                                    "Open Records to review the result; service records auto-complete " +
+
+                                src == ImportSource.BEAR && bearExpenseSheet -> tr(
+                                    "小熊费用记录只记支出，不会自动完成保养待办；缺总里程的保养行可在预览里补。",
+                                    "Bear expense records are expenses only; service to-dos aren't auto-completed. " +
+                                        "Add an odometer in the preview if you know it.",
+                                )
+
+                                src == ImportSource.BEAR -> tr(
+                                    "油费按满箱法统计；写入完成后可在「费用记录」查看。",
+                                    "Fuel costs use the full-tank method; open Records to review the result.",
+                                )
+
+                                else -> tr(
+                                    "写入完成后可在「费用记录」查看；钱迹保养记录会按项目自动完成待办。",
+                                    "Open Records to review the result; Qianji service records auto-complete " +
                                         "matching to-dos by item.",
                                 )
                             },
@@ -760,23 +892,148 @@ internal class ImportWizardState(
         }
     }
 
-    /** 撤销本次导入：只反做这次导入的差异（#5）。 */
-    fun undoImport() {
-        if (busy || !canUndoImport) return
+    // ---------- 目标车辆 / 分类 / 多工作表 ----------
+
+    /** 切换目标车辆：预览的判重、油费冲突、字段标签全部按新车辆重算。 */
+    fun changeTargetCar(id: String) {
+        val car = cars.firstOrNull { it.id == id } ?: return
+        if (source == ImportSource.BEAR && car.isEv) {
+            error = tr(
+                "纯电车辆不支持小熊油耗导入，请选择其他车辆",
+                "Bear fuel imports aren't available for EVs — choose another vehicle",
+            )
+            return
+        }
+        targetCarId = id
+        error = null
+        defaultCategory = ""
+        fuelConflict = null
+        if (step == 1) scheduleTablePreview()
+    }
+
+    /** 新建自定义分类并选中；写到目标车，避免写错车。 */
+    fun createCategory(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        vm.addCustomCategory(trimmed, targetCarId)
+        defaultCategory = trimmed
+        if (step == 1) scheduleTablePreview()
+    }
+
+    /** 账本 / 车辆列表变化后校正目标车（冷启动或目标车被删）。 */
+    fun syncTargetCar() {
+        val all = cars
+        if (targetCarId == null || all.none { it.id == targetCarId }) {
+            targetCarId = vm.state.value.activeCar?.id
+        }
+    }
+
+    /** 清掉单张表的预览状态，准备读下一张。 */
+    private fun resetSheetPreviewState() {
+        mapping = emptyMap()
+        tableItems = emptyList()
+        duplicates = emptySet()
+        excluded = emptySet()
+        rowEdits = emptyMap()
+        fuelConflict = null
+        defaultCategory = ""
+        result = null
+        undo = null
+        error = null
+        previewGeneration++
+    }
+
+    /** 按工作表名建议目标车；没有匹配时保证 Bear 不会落到纯电车上。 */
+    private fun suggestTargetForSheet(sheetName: String) {
+        val suggested = cars.firstOrNull { carMatchesSheetName(it.vehicle.name, sheetName) }
+        if (suggested != null && (source != ImportSource.BEAR || !suggested.isEv)) {
+            targetCarId = suggested.id
+            return
+        }
+        ensureValidTargetForSource()
+    }
+
+    /** 多工作表：继续处理下一张待导入的表。 */
+    fun continueNextSheet() {
+        if (busy) return
+        val next = sheetProgress.firstOrNull { it.status == SheetStatus.PENDING } ?: return
+        val file = picked ?: return
+        val src = source ?: return
         scope.launch {
             busy = true
-            busyMessage = tr("正在撤销导入…", "Undoing the import…")
+            busyMessage = tr("正在读取工作表…", "Reading worksheet…")
             error = null
+            sessionMessage = null
             try {
-                val outcome = vm.undoLastImport(undo)
+                val data = withContext(Dispatchers.IO) {
+                    readSpreadsheetSheet(
+                        bytes = file.bytes,
+                        fileName = file.name,
+                        sheetName = next.name,
+                        allowJsonFallback = src == ImportSource.QIANJI,
+                    )
+                }
+                resetSheetPreviewState()
+                suggestTargetForSheet(next.name)
+                setupSheet(data)
+                if (src == ImportSource.QIANJI) applyQianjiHeuristics()
+                step = 1
+                scheduleTablePreview()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: tr("读取工作表失败", "Failed to read the worksheet")
+            } finally {
+                busy = false
+                busyMessage = null
+            }
+        }
+    }
+
+    /** 多工作表：跳过当前这张，继续下一张或回到会话页。 */
+    fun skipCurrentSheet() {
+        if (busy) return
+        val current = sheetData?.activeSheet.orEmpty()
+        if (current.isEmpty()) return
+        sheetProgress = sheetProgress.map {
+            if (it.name == current) it.copy(status = SheetStatus.SKIPPED) else it
+        }
+        if (sheetProgress.any { it.status == SheetStatus.PENDING }) {
+            continueNextSheet()
+        } else {
+            result = WizardResult(
+                title = tr("工作表已处理完", "All worksheets handled"),
+                lines = listOf(tr("已跳过「%s」", "Skipped \"%s\"", current)),
+                note = tr("没有待导入的工作表了。", "There are no worksheets left to import."),
+            )
+            step = 2
+        }
+    }
+
+    /** 撤销上一步（最后一张已导入的表）；留在会话页，可继续撤销或重新导入。 */
+    fun undoLastStep() {
+        if (busy) return
+        val target = sheetProgress.lastOrNull {
+            it.status == SheetStatus.IMPORTED && it.undo != null
+        } ?: return
+        scope.launch {
+            busy = true
+            busyMessage = tr("正在撤销上一步…", "Undoing the last step…")
+            error = null
+            sessionMessage = null
+            try {
+                val outcome = vm.undoLastImport(target.undo)
                     ?: throw ImportFileException(
                         tr("撤销失败：没有可撤销的导入内容", "Undo failed: there is nothing to undo"),
                     )
+                sheetProgress = sheetProgress.map {
+                    if (it.name == target.name) SheetProgress(it.name) else it
+                }
                 undo = null
                 result = WizardResult(
-                    title = tr("已撤销本次导入", "Import undone"),
+                    title = tr("已撤销上一步", "Last step undone"),
                     lines = buildList {
-                        add(tr("已撤销 %d 条改动。", "Reverted %d changes.", outcome.undone))
+                        add(tr("已撤销「%s」的 %d 条改动。", "Reverted %d changes from \"%s\".", outcome.undone, target.name))
                         if (outcome.skipped > 0) {
                             add(
                                 tr(
@@ -786,14 +1043,13 @@ internal class ImportWizardState(
                                 ),
                             )
                         }
-                        add(
-                            tr(
-                                "导入后从其他设备同步来的记录不受影响。",
-                                "Records synced from other devices after the import are untouched.",
-                            ),
-                        )
                     },
+                    note = tr(
+                        "这张表已回到「待导入」。可以点下方「继续导入下一张」重新导入，或结束。",
+                        "This worksheet is pending again. Tap Continue to re-import it, or finish.",
+                    ),
                 )
+                step = 2
             } catch (e: Exception) {
                 error = e.message ?: tr("撤销失败，请重试", "Undo failed — try again")
             } finally {
@@ -802,6 +1058,9 @@ internal class ImportWizardState(
             }
         }
     }
+
+    /** 兼容旧调用。 */
+    fun undoImport() = undoLastStep()
 
     // ---------- 供 UI 计算的统计 ----------
 

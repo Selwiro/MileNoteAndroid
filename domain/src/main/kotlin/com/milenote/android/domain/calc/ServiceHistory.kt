@@ -116,7 +116,10 @@ fun completeImportedServices(ledger: Ledger, recordIds: List<String>): CompleteI
             it.id in recordIds &&
                 it.source == "钱迹" &&
                 it.category in setOf("保养", "维修保养") &&
-                Dates.isValid(it.date)
+                Dates.isValid(it.date) &&
+                // 没有总里程时不自动完成：nextService 会把纯里程项的 dueKm 置空，
+                // 该提醒以后不再触发（B12）。让用户之后手动完成。
+                it.odometer != null
         }
         .sortedWith(compareBy<Record> { it.date }.thenBy { it.odometer ?: 0.0 })
 

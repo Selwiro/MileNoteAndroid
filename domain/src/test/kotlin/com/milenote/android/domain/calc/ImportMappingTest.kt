@@ -151,6 +151,25 @@ class ImportMappingTest {
     }
 
     @Test
+    fun `service import can allow missing odometer only when relaxed`() {
+        val headers = listOf("日期时间", "费用类型名称", "金额", "备注")
+        val rows = listOf(listOf("2026-01-04 11:00:00", "维修保养", "150.00", null))
+
+        val strict = normalizeImport(rows, detectMap(headers), "bear")
+        assertEquals("保养记录请填写总里程", strict[0].error)
+
+        val relaxed = normalizeImport(
+            rows,
+            detectMap(headers),
+            "bear",
+            requireServiceOdometer = false,
+        )
+        assertEquals("", relaxed[0].error)
+        assertEquals("保养", relaxed[0].record.category)
+        assertNull(relaxed[0].record.odometer)
+    }
+
+    @Test
     fun `bear rate without liters becomes manual record`() {
         val headers = listOf("日期", "油耗", "金额")
         val items = normalizeImport(

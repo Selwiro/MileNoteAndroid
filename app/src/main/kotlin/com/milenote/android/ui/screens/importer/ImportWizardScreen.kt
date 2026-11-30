@@ -61,7 +61,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.milenote.android.domain.calc.Categories
 import com.milenote.android.domain.calc.Numbers
+import com.milenote.android.domain.calc.ODOMETER_REQUIRED_CATEGORIES
+import com.milenote.android.domain.calc.SERVICE_CATEGORIES
 import com.milenote.android.domain.calc.dataHealth
 import com.milenote.android.domain.format.Format
 import com.milenote.android.domain.import.ImportItem
@@ -110,13 +113,14 @@ fun ImportWizardScreen(
     onOpenHealth: () -> Unit = {},
     /** 结果页「查看本次记录」：带着本次导入的记录编号跳到费用明细。 */
     onOpenImportedRecords: (Set<String>) -> Unit = {},
+    /** 没有车辆 / 工作表对应的车还没创建时，去「我的车辆」创建。 */
+    onCreateVehicle: () -> Unit = {},
+    /** 结果页「查看该车」：切到目标车（不自动切车，用户显式点才切）。 */
+    onViewTargetCar: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val ui by vm.state.collectAsStateWithLifecycle()
-    val ledger = ui.activeCar
-    // 当前车是否纯电：影响来源列表（隐藏小熊）、字段标签与油费口径相关选项。
-    val isEv = ledger?.isEv == true
     // 不用 rememberCoroutineScope：系统文件选择器返回后，remember 的 scope 可能已离开 composition，
     // 再 launch 会抛 “The coroutine scope left the composition”。这里用页面自持 scope，
     // 只在页面真正 dispose 时取消，文件读取仍由 LaunchedEffect 驱动。
@@ -141,8 +145,14 @@ fun ImportWizardScreen(
         }
     }
 
-    // 冷启动分享：账本加载完成后刷新一次预览（重复/Fuel 冲突依赖现有记录）。
-    LaunchedEffect(ledger?.records?.size, ledger?.customCategories?.size) {
+    // 冷启动分享 / 目标车变化：账本到达后刷新一次预览（重复 / 油费冲突依赖目标车记录）。
+    LaunchedEffect(
+        wizard.targetCarId,
+        wizard.targetLedger?.records?.size,
+        wizard.targetLedger?.customCategories?.size,
+        ui.garage?.cars?.size,
+    ) {
+        wizard.syncTargetCar()
         wizard.refreshPreviewFromLedger()
     }
 
@@ -203,24 +213,23 @@ fun ImportWizardScreen(
             when (wizard.step) {
                 0 -> SourceStep(
                     wizard = wizard,
-                    ev = isEv,
                     onPick = { picker.launch(arrayOf("*/*")) },
+                    onCreateVehicle = onCreateVehicle,
                 )
 
                 1 -> PreviewStep(
                     wizard = wizard,
-                    ledger = ledger,
-                    ev = isEv,
                     onPick = { picker.launch(arrayOf("*/*")) },
+                    onCreateVehicle = onCreateVehicle,
                 )
 
                 else -> ResultStep(
                     wizard = wizard,
-                    // 导入后账本已更新：直接按当前车算一次体检，给完成页一个入口（F1）。
-                    healthAttention = ledger?.let { dataHealth(it).attentionCount } ?: 0,
-                    carName = DataLabels.vehicleName(ledger?.vehicle?.name.orEmpty()),
+                    // 导入后账本已更新：按目标车算一次体检，给完成页一个入口（F1）。
+                    healthAttention = wizard.targetLedger?.let { dataHealth(it).attentionCount } ?: 0,
                     onOpenHealth = onOpenHealth,
                     onOpenImportedRecords = onOpenImportedRecords,
+                    onViewTargetCar = onViewTargetCar,
                 )
             }
         }
@@ -364,13 +373,35 @@ private fun WizardBottomBar(wizard: ImportWizardState, onClose: () -> Unit) {
                         }
                     }
 
-                    else -> Button(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MileNoteDimens.ButtonMinHeight),
-                    ) {
-                        Text(tr("完成", "Done"))
+                    else -> {
+                        if (wizard.hasPendingSheets) {
+                            OutlinedButton(
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = MileNoteDimens.ButtonMinHeight),
+                            ) {
+                                Text(tr("结束", "Finish"))
+                            }
+                            Button(
+                                onClick = { wizard.continueNextSheet() },
+                                enabled = !wizard.busy,
+                                modifier = Modifier
+                                    .weight(2f)
+                                    .heightIn(min = MileNoteDimens.ButtonMinHeight),
+                            ) {
+                                Text(tr("继续导入下一张", "Continue with next"))
+                            }
+                        } else {
+                            Button(
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = MileNoteDimens.ButtonMinHeight),
+                            ) {
+                                Text(tr("完成", "Done"))
+                            }
+                        }
                     }
                 }
             }
@@ -420,7 +451,11 @@ private fun WizardBottomBar(wizard: ImportWizardState, onClose: () -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun SourceStep(wizard: ImportWizardState, ev: Boolean, onPick: () -> Unit) {
+private fun SourceStep(
+    wizard: ImportWizardState,
+    onPick: () -> Unit,
+    onCreateVehicle: () -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = MileNoteDimens.PageBottom),
@@ -462,39 +497,52 @@ private fun SourceStep(wizard: ImportWizardState, ev: Boolean, onPick: () -> Uni
         if (wizard.busy) {
             item { LoadingState(label = wizard.busyMessage ?: tr("正在处理…", "Working…")) }
         }
-        manualImportSources(ev).forEach { source ->
-            item(key = source.key) {
-                SourceCard(
-                    source = source,
-                    onClick = {
-                        if (wizard.selectSource(source)) onPick()
-                    },
+        if (!wizard.hasCars) {
+            item {
+                EmptyState(
+                    title = tr("还没有车辆", "No vehicle yet"),
+                    description = tr("请先创建车辆信息，再进行导入。", "Create a vehicle before importing."),
+                    icon = MileNoteIcons.Import,
+                    actionLabel = tr("去创建车辆", "Create vehicle"),
+                    onAction = onCreateVehicle,
                 )
             }
-        }
-        item {
-            Text(
-                text = if (ev) {
-                    tr(
-                        "里程志 CSV：先在「备份与还原」导出费用 CSV，改完再导入；" +
-                            "钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。" +
-                            "纯电车辆不提供小熊油耗（加油记录）导入。",
-                        "MileNote CSV: export the expense CSV from Backup & restore, edit it, then import " +
-                            "it here. Qianji: XLSX / JSON. Full backup JSON is only auto-detected when " +
-                            "imported via system share. Bear fuel imports aren't available for EVs.",
+        } else {
+            item { TargetCarCard(wizard = wizard, onCreateVehicle = onCreateVehicle) }
+            manualImportSources(wizard.targetIsEv).forEach { source ->
+                item(key = source.key) {
+                    SourceCard(
+                        source = source,
+                        onClick = {
+                            if (wizard.selectSource(source)) onPick()
+                        },
                     )
-                } else {
-                    tr(
-                        "里程志 CSV：先在「备份与还原」导出费用 CSV，改完再导入；" +
-                            "小熊油耗：XLS / XLSX；钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。",
-                        "MileNote CSV: export the expense CSV from Backup & restore, edit it, then import " +
-                            "it here. Bear: XLS / XLSX; Qianji: XLSX / JSON. Full backup JSON is only " +
-                            "auto-detected when imported via system share.",
-                    )
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                }
+            }
+            item {
+                Text(
+                    text = if (wizard.targetIsEv) {
+                        tr(
+                            "里程志 CSV：先在「备份与还原」导出费用 CSV，改完再导入；" +
+                                "钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。" +
+                                "纯电车辆不提供小熊油耗（加油记录）导入。",
+                            "MileNote CSV: export the expense CSV from Backup & restore, edit it, then import " +
+                                "it here. Qianji: XLSX / JSON. Full backup JSON is only auto-detected when " +
+                                "imported via system share. Bear fuel imports aren't available for EVs.",
+                        )
+                    } else {
+                        tr(
+                            "里程志 CSV：先在「备份与还原」导出费用 CSV，改完再导入；" +
+                                "小熊油耗：XLS / XLSX；钱迹：XLSX / JSON；完整备份 JSON 仅在系统分享导入时自动识别。",
+                            "MileNote CSV: export the expense CSV from Backup & restore, edit it, then import " +
+                                "it here. Bear: XLS / XLSX; Qianji: XLSX / JSON. Full backup JSON is only " +
+                                "auto-detected when imported via system share.",
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -566,13 +614,13 @@ private fun SharedImportBanner(
 @Composable
 private fun PreviewStep(
     wizard: ImportWizardState,
-    ledger: com.milenote.android.domain.model.Ledger?,
-    ev: Boolean,
     onPick: () -> Unit,
+    onCreateVehicle: () -> Unit,
 ) {
     // 逐行修改弹层：按列表下标打开；保存后写回 wizard.rowEdits（键=原始文件行号）。
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     val editingItem = editingIndex?.let { index -> wizard.tableItems.getOrNull(index) }
+    val ev = wizard.targetIsEv
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = MileNoteDimens.PageBottom),
@@ -586,6 +634,15 @@ private fun PreviewStep(
                     actionLabel = if (wizard.picked != null) tr("重试", "Retry") else null,
                     onAction = if (wizard.picked != null) ({ wizard.retry() }) else null,
                     onDismiss = { wizard.updateError(null) },
+                )
+            }
+        }
+        wizard.sessionMessage?.let { message ->
+            item {
+                MessageBar(
+                    message = message,
+                    kind = MessageKind.INFO,
+                    onDismiss = { wizard.dismissSessionMessage() },
                 )
             }
         }
@@ -606,7 +663,8 @@ private fun PreviewStep(
             }
 
             ImportSource.BEAR, ImportSource.QIANJI, ImportSource.CSV -> {
-                item { TableOptionsCard(wizard = wizard, ledger = ledger, ev = ev) }
+                item { TargetCarCard(wizard = wizard, onCreateVehicle = onCreateVehicle) }
+                item { TableOptionsCard(wizard = wizard) }
                 item {
                     MappingCard(
                         wizard = wizard,
@@ -618,7 +676,7 @@ private fun PreviewStep(
                 item {
                     TableStatsCard(
                         wizard = wizard,
-                        carName = DataLabels.vehicleName(ledger?.vehicle?.name.orEmpty()),
+                        carName = wizard.targetCarName,
                     )
                 }
                 val shown = minOf(wizard.tableItems.size, PREVIEW_ROW_LIMIT)
@@ -655,7 +713,8 @@ private fun PreviewStep(
         RowEditDialog(
             item = editingItem,
             ev = ev,
-            customCategories = ledger?.customCategories.orEmpty(),
+            customCategories = wizard.targetLedger?.customCategories.orEmpty(),
+            onCreateCategory = { name -> wizard.createCategory(name) },
             onDismiss = { editingIndex = null },
             onReset = {
                 wizard.clearRowEdit(editingItem.row)
@@ -720,6 +779,27 @@ private fun FileSummaryCard(wizard: ImportWizardState, onPick: () -> Unit) {
                 options = wizard.sheetNames.map { it to it },
                 onSelect = { name -> if (name != null) wizard.switchSheet(name) },
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = tr(
+                    "已处理 %d / %d 张工作表",
+                    "%d of %d worksheets handled",
+                    wizard.sheetProgress.count { it.status != SheetStatus.PENDING },
+                    wizard.sheetProgress.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val current = wizard.sheetData?.activeSheet.orEmpty()
+            val pending = wizard.sheetProgress.firstOrNull { it.name == current }?.status == SheetStatus.PENDING
+            if (pending) {
+                TextButton(
+                    onClick = { wizard.skipCurrentSheet() },
+                    enabled = !wizard.busy,
+                ) {
+                    Text(tr("跳过这张工作表", "Skip this worksheet"))
+                }
+            }
         }
     }
 }
@@ -752,11 +832,87 @@ private fun BackupSummaryCard(wizard: ImportWizardState) {
 }
 
 @Composable
+private fun TargetCarCard(
+    wizard: ImportWizardState,
+    onCreateVehicle: () -> Unit,
+) {
+    SectionCard(title = tr("导入到", "Import into")) {
+        if (wizard.cars.size > 1) {
+            WizardDropdown(
+                label = tr("目标车辆", "Target vehicle"),
+                selected = wizard.targetCarId.orEmpty(),
+                options = wizard.cars.map { it.id to DataLabels.vehicleName(it.vehicle.name) },
+                onSelect = { id -> id?.let { wizard.changeTargetCar(it) } },
+            )
+        } else {
+            InfoRow(tr("目标车辆", "Target vehicle"), wizard.targetCarName)
+        }
+        if (wizard.suggestedCarMissing) {
+            Spacer(modifier = Modifier.height(8.dp))
+            MessageBar(
+                message = tr(
+                    "工作表「%s」看起来属于「%s」，但还没有这辆车。请先创建车辆，或选择其他目标车。",
+                    "Worksheet \"%s\" looks like it belongs to \"%s\", but that vehicle doesn't exist yet. " +
+                        "Create it first, or choose another target vehicle.",
+                    wizard.sheetData?.activeSheet.orEmpty(),
+                    wizard.suggestedCarName,
+                ),
+                kind = MessageKind.WARNING,
+                actionLabel = tr("去创建车辆", "Create vehicle"),
+                onAction = onCreateVehicle,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = tr(
+                "导入的记录会写到这辆车；当前车不会自动切换。",
+                "Records go to this vehicle; the current vehicle isn't switched automatically.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun NewCategoryDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("新建分类", "New category")) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(20) },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(tr("分类名称", "Category name"), style = MaterialTheme.typography.bodyMedium)
+                },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (name.isNotBlank()) onCreate(name.trim()) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text(tr("创建", "Create"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) }
+        },
+    )
+}
+
+@Composable
 private fun TableOptionsCard(
     wizard: ImportWizardState,
-    ledger: com.milenote.android.domain.model.Ledger?,
-    ev: Boolean,
 ) {
+    var showNewCategory by remember { mutableStateOf(false) }
     SectionCard(title = tr("导入选项", "Import options")) {
         if (wizard.source == ImportSource.CSV) {
             val missingIds = wizard.sheetData?.headers?.none { it.trim() == "记录编号" } == true
@@ -801,8 +957,15 @@ private fun TableOptionsCard(
             WizardDropdown(
                 label = tr("无法识别的分类统一归入", "Group unrecognized categories as"),
                 selected = wizard.defaultCategory,
-                options = defaultCategoryOptions(ledger, ev),
-                onSelect = { value -> wizard.changeDefaultCategory(value ?: "") },
+                options = defaultCategoryOptions(wizard.targetLedger, wizard.targetIsEv) +
+                    ("__new__" to tr("新建分类…", "New category…")),
+                onSelect = { value ->
+                    if (value == "__new__") {
+                        showNewCategory = true
+                    } else {
+                        wizard.changeDefaultCategory(value ?: "")
+                    }
+                },
             )
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -810,7 +973,7 @@ private fun TableOptionsCard(
             // 回灌不做油费口径重算：导入什么就是什么。
         } else if (wizard.bearExpenseSheet) {
             // 小熊费用记录表没有油费口径可选：保养 / 保险等按普通支出合并。
-        } else if (ev) {
+        } else if (wizard.targetIsEv) {
             // 纯电：导入的是充电支出，不存在「油费按哪个来源计成本」的口径选择。
             Text(
                 text = tr(
@@ -858,6 +1021,16 @@ private fun TableOptionsCard(
                 FuelBasisOption("both", tr("两个来源都计入", "Count both sources"), wizard)
             }
         }
+    }
+
+    if (showNewCategory) {
+        NewCategoryDialog(
+            onDismiss = { showNewCategory = false },
+            onCreate = { name ->
+                wizard.createCategory(name)
+                showNewCategory = false
+            },
+        )
     }
 }
 
@@ -1017,8 +1190,16 @@ private fun TablePreviewRow(
     val canSelect = !hasError
     val checked = canSelect && !item.exclude
     val edited = wizard.rowEdit(item.row) != null
+    val missingServiceOdometer = !hasError &&
+        Categories.normalize(item.record.category) in ODOMETER_REQUIRED_CATEGORIES &&
+        item.record.odometer == null
     val note = when {
         hasError -> item.error
+        missingServiceOdometer ->
+            tr(
+                "缺总里程：可导入，不会自动完成保养待办",
+                "No odometer: importable, but service to-dos won't auto-complete",
+            )
         duplicate && wizard.csvWriteBack ->
             tr("同编号记录，确认后原位更新", "Same record ID — updated in place on confirmation")
         duplicate -> tr("与现有数据重复，确认时选择忽略或覆盖", "Duplicate of the current data — ignore or overwrite on confirmation")
@@ -1092,17 +1273,21 @@ private fun TablePreviewRow(
 }
 
 /**
- * 「修改第 N 行」弹层：按 ev 显示燃油（加油量 / 油价）或纯电（充电量 / 电价）专属字段。
+ * 「修改第 N 行」弹层：按当前分类切换字段。
  *
- * 保存后由 [ImportWizardState.editRow] 按原始文件行号持久化，
- * 预览重建（换映射 / 换工作表 / 改默认分类 / 勾选）后仍生效；
- * 行内错误用 domain 的 `validateRecord` 重新计算，错误行可以改到通过。
+ * - 油费：日期 / 分类 / 实付 / 应付 / 优惠 / 里程 / 加油量或充电量 / 单价 / 加满；
+ * - 保养、维修、汽车美容：日期 / 分类 / 实付 / 里程 / 备注；
+ * - 其他支出：日期 / 分类 / 实付 / 备注。
+ *
+ * 从油费改成其他分类时，保存会清掉升数 / 单价 / 应付 / 优惠等能源字段，避免保养记录里还挂着油价。
+ * 导入允许保养缺总里程（只记支出、不自动完成待办）；手动编辑仍由编辑器的 B12 规则校验。
  */
 @Composable
 private fun RowEditDialog(
     item: ImportItem,
     ev: Boolean,
     customCategories: List<String>,
+    onCreateCategory: (String) -> Unit,
     onDismiss: () -> Unit,
     onReset: () -> Unit,
     onSave: (ImportRowEdit) -> Unit,
@@ -1119,22 +1304,26 @@ private fun RowEditDialog(
     var unitPrice by remember(item.row) { mutableStateOf(editableNumber(item.record.unitPrice)) }
     var note by remember(item.row) { mutableStateOf(item.record.note) }
     var full by remember(item.row) { mutableStateOf(item.record.full) }
+    var showNewCategory by remember { mutableStateOf(false) }
 
+    val energy = Categories.isEnergy(category)
+    val service = Categories.normalize(category) in SERVICE_CATEGORIES
     val draft = ImportRowEdit(
         date = date,
         category = category,
         amount = amount,
-        payable = payable,
-        discount = discount,
-        odometer = odometer,
-        // 只提交当前动力类型专属字段，避免误清另一侧的存量值。
-        liters = if (ev) null else liters,
-        kwh = if (ev) kwh else null,
-        unitPrice = unitPrice,
+        payable = if (energy) payable else if (item.record.payable != null) "" else null,
+        discount = if (energy) discount else if (item.record.discount != null) "" else null,
+        odometer = if (energy || service) odometer else null,
+        // 只提交当前分类专属字段；切到非能源分类时显式清空原能源值。
+        liters = if (energy && !ev) liters else if (item.record.liters != null) "" else null,
+        kwh = if (energy && ev) kwh else if (item.record.kwh != null) "" else null,
+        unitPrice = if (energy) unitPrice else if (item.record.unitPrice != null) "" else null,
         note = note,
-        full = full,
+        full = if (energy) full else false,
     )
-    val draftError = applyRowEdit(item, draft, customCategories).error
+    val draftError = applyRowEdit(item, draft, customCategories, requireServiceOdometer = false).error
+    val missingServiceOdometer = service && odometer.isBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1148,6 +1337,15 @@ private fun RowEditDialog(
             ) {
                 if (draftError.isNotEmpty()) {
                     MessageBar(message = draftError, kind = MessageKind.ERROR)
+                }
+                if (missingServiceOdometer && draftError.isEmpty()) {
+                    MessageBar(
+                        message = tr(
+                            "缺总里程：仍可导入，但不会自动完成保养待办。",
+                            "No odometer: the row can still be imported, but service to-dos won't auto-complete.",
+                        ),
+                        kind = MessageKind.WARNING,
+                    )
                 }
                 OutlinedTextField(
                     value = date,
@@ -1164,51 +1362,72 @@ private fun RowEditDialog(
                 WizardDropdown(
                     label = tr("分类", "Category"),
                     selected = category,
-                    options = editCategoryOptions(category, customCategories, ev),
-                    onSelect = { value -> category = value.orEmpty() },
+                    options = editCategoryOptions(category, customCategories, ev) +
+                        ("__new__" to tr("新建分类…", "New category…")),
+                    onSelect = { value ->
+                        if (value == "__new__") {
+                            showNewCategory = true
+                        } else {
+                            category = value.orEmpty()
+                        }
+                    },
                 )
                 EditNumberField(
                     label = tr("实付金额（%s）", "Amount paid (%s)", Units.money),
                     value = amount,
                     onValueChange = { amount = it },
                 )
-                EditNumberField(
-                    label = tr("应付金额（%s）", "Amount due (%s)", Units.money),
-                    value = payable,
-                    onValueChange = { payable = it },
-                )
-                EditNumberField(
-                    label = tr("优惠金额（%s）", "Discount (%s)", Units.money),
-                    value = discount,
-                    onValueChange = { discount = it },
-                )
-                EditNumberField(
-                    label = tr("总里程（%s）", "Odometer (%s)", Units.distanceUnit),
-                    value = odometer,
-                    onValueChange = { odometer = it },
-                )
-                if (ev) {
+                if (energy) {
                     EditNumberField(
-                        label = tr("充电量（%s）", "Charge amount (%s)", Units.energyUnit),
-                        value = kwh,
-                        onValueChange = { kwh = it },
+                        label = tr("应付金额（%s）", "Amount due (%s)", Units.money),
+                        value = payable,
+                        onValueChange = { payable = it },
                     )
-                } else {
                     EditNumberField(
-                        label = tr("加油量（%s）", "Fuel amount (%s)", Units.volumeUnit),
-                        value = liters,
-                        onValueChange = { liters = it },
+                        label = tr("优惠金额（%s）", "Discount (%s)", Units.money),
+                        value = discount,
+                        onValueChange = { discount = it },
                     )
                 }
-                EditNumberField(
-                    label = if (ev) {
-                        tr("电价（%s）", "Price (%s)", Units.pricePerEnergy)
+                if (energy || service) {
+                    EditNumberField(
+                        label = if (service) {
+                            tr(
+                                "总里程（%s，不知道可留空）",
+                                "Odometer (%s, leave blank if unknown)",
+                                Units.distanceUnit,
+                            )
+                        } else {
+                            tr("总里程（%s）", "Odometer (%s)", Units.distanceUnit)
+                        },
+                        value = odometer,
+                        onValueChange = { odometer = it },
+                    )
+                }
+                if (energy) {
+                    if (ev) {
+                        EditNumberField(
+                            label = tr("充电量（%s）", "Charge amount (%s)", Units.energyUnit),
+                            value = kwh,
+                            onValueChange = { kwh = it },
+                        )
                     } else {
-                        tr("油价（%s）", "Fuel price (%s)", Units.pricePerVolume)
-                    },
-                    value = unitPrice,
-                    onValueChange = { unitPrice = it },
-                )
+                        EditNumberField(
+                            label = tr("加油量（%s）", "Fuel amount (%s)", Units.volumeUnit),
+                            value = liters,
+                            onValueChange = { liters = it },
+                        )
+                    }
+                    EditNumberField(
+                        label = if (ev) {
+                            tr("电价（%s）", "Price (%s)", Units.pricePerEnergy)
+                        } else {
+                            tr("油价（%s）", "Fuel price (%s)", Units.pricePerVolume)
+                        },
+                        value = unitPrice,
+                        onValueChange = { unitPrice = it },
+                    )
+                }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(1000) },
@@ -1217,15 +1436,17 @@ private fun RowEditDialog(
                     minLines = 2,
                     maxLines = 4,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = full, onCheckedChange = { full = it })
-                    Text(
-                        text = if (ev) tr("已充满", "Fully charged") else tr("已加满", "Full tank"),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                if (energy) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = full, onCheckedChange = { full = it })
+                        Text(
+                            text = if (ev) tr("已充满", "Fully charged") else tr("已加满", "Full tank"),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
                 Text(
                     text = tr(
@@ -1254,6 +1475,17 @@ private fun RowEditDialog(
             }
         },
     )
+
+    if (showNewCategory) {
+        NewCategoryDialog(
+            onDismiss = { showNewCategory = false },
+            onCreate = { name ->
+                onCreateCategory(name)
+                category = name
+                showNewCategory = false
+            },
+        )
+    }
 }
 
 /** 金额 / 里程等数值字段的输入框（十进制键盘，解析失败按「清空」处理）。 */
@@ -1284,9 +1516,9 @@ private fun editableNumber(value: Double?): String = value?.let { Numbers.jsStri
 private fun ResultStep(
     wizard: ImportWizardState,
     healthAttention: Int,
-    carName: String,
     onOpenHealth: () -> Unit,
     onOpenImportedRecords: (Set<String>) -> Unit,
+    onViewTargetCar: (String) -> Unit,
 ) {
     val result = wizard.result
     LazyColumn(
@@ -1303,10 +1535,25 @@ private fun ResultStep(
                 )
             }
         }
+        wizard.sessionMessage?.let { message ->
+            item {
+                MessageBar(
+                    message = message,
+                    kind = MessageKind.INFO,
+                    onDismiss = { wizard.dismissSessionMessage() },
+                )
+            }
+        }
+        if (wizard.sheetProgress.size > 1) {
+            item { SheetSessionCard(wizard = wizard) }
+        }
         item {
             SectionCard {
                 if (result == null) {
-                    Text(text = tr("没有可展示的导入结果", "No import result to show"), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = tr("没有可展示的导入结果", "No import result to show"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1321,9 +1568,8 @@ private fun ResultStep(
                         Text(text = result.title, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    // 1.0 UX 走查：结果页也要写清这批数据记到了哪辆车。
-                    if (carName.isNotBlank()) {
-                        InfoRow(tr("记入", "Into"), carName)
+                    if (wizard.targetCarName.isNotBlank()) {
+                        InfoRow(tr("记入", "Into"), wizard.targetCarName)
                     }
                     result.lines.forEach { line ->
                         InfoRow("", line)
@@ -1339,7 +1585,7 @@ private fun ResultStep(
                 }
             }
         }
-        if (wizard.importedRecordIds.isNotEmpty()) {
+        if (wizard.importedRecordIds.isNotEmpty() && wizard.targetIsActiveCar) {
             item {
                 OutlinedButton(
                     onClick = { onOpenImportedRecords(wizard.importedRecordIds) },
@@ -1358,20 +1604,33 @@ private fun ResultStep(
                 }
             }
         }
-        if (wizard.canUndoImport) {
+        if (!wizard.targetIsActiveCar) {
             item {
                 OutlinedButton(
-                    onClick = { wizard.undoImport() },
+                    onClick = { onViewTargetCar(wizard.targetCarId.orEmpty()) },
                     enabled = !wizard.busy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = MileNoteDimens.ButtonMinHeight),
                 ) {
-                    Text(tr("撤销本次导入", "Undo this import"))
+                    Text(tr("查看该车", "View vehicle"))
                 }
             }
         }
-        if (wizard.result != null && healthAttention > 0) {
+        if (wizard.canUndoImport) {
+            item {
+                OutlinedButton(
+                    onClick = { wizard.undoLastStep() },
+                    enabled = !wizard.busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MileNoteDimens.ButtonMinHeight),
+                ) {
+                    Text(tr("撤销上一步", "Undo last step"))
+                }
+            }
+        }
+        if (wizard.result != null && healthAttention > 0 && wizard.targetIsActiveCar) {
             item {
                 MessageBar(
                     message = tr(
@@ -1393,6 +1652,80 @@ private fun ResultStep(
                         "records and service plan.",
                 ),
                 kind = MessageKind.INFO,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetSessionCard(wizard: ImportWizardState) {
+    SectionCard(title = tr("工作表进度", "Worksheet progress")) {
+        wizard.sheetProgress.forEachIndexed { index, sheet ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = sheet.name, style = MaterialTheme.typography.titleSmall)
+                    if (sheet.targetCarName.isNotBlank()) {
+                        Text(
+                            text = tr("→ %s", "→ %s", sheet.targetCarName),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (sheet.status == SheetStatus.IMPORTED) {
+                        Text(
+                            text = tr(
+                                "新增 %d · 合并 %d · 跳过 %d",
+                                "%d added · %d merged · %d skipped",
+                                sheet.added,
+                                sheet.merged,
+                                sheet.skipped,
+                            ) + if (sheet.missingOdometer > 0) {
+                                tr(
+                                    " · %d 条保养缺里程",
+                                    " · %d maintenance rows without odometer",
+                                    sheet.missingOdometer,
+                                )
+                            } else {
+                                ""
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                StatusPill(
+                    text = when (sheet.status) {
+                        SheetStatus.IMPORTED -> tr("已导入", "Imported")
+                        SheetStatus.SKIPPED -> tr("已跳过", "Skipped")
+                        SheetStatus.PENDING -> tr("待导入", "Pending")
+                    },
+                    status = when (sheet.status) {
+                        SheetStatus.IMPORTED -> StatusKind.DONE
+                        SheetStatus.SKIPPED -> StatusKind.NORMAL
+                        SheetStatus.PENDING -> StatusKind.SOON
+                    },
+                )
+            }
+            if (index < wizard.sheetProgress.lastIndex) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+        if (wizard.hasPendingSheets) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = tr(
+                    "还有 %d 张待导入；点下方「继续导入下一张」，或在预览里「跳过这张工作表」。",
+                    "%d worksheets left; tap \"Continue\" below, or skip one from its preview.",
+                    wizard.sheetProgress.count { it.status == SheetStatus.PENDING },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

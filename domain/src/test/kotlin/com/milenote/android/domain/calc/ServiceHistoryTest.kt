@@ -219,10 +219,9 @@ class ServiceHistoryTest {
             ),
         ).copy(reminders = defaultServiceReminders("2026-01-01", 0.0, false))
         val result = completeImportedServices(noKm, listOf("x"))
-        assertEquals(1, result.completed)
-        val pending = result.reminders.first { !it.done && it.title == "机油机滤" }
-        assertNull(pending.dueKm)
-        assertEquals("2027-05-01", pending.dueDate)
+        // 没有总里程不自动完成：否则 nextService 会把纯里程项的 dueKm 置空，提醒以后不再触发。
+        assertEquals(0, result.completed)
+        assertTrue(result.reminders.none { it.done })
     }
 
     @Test
