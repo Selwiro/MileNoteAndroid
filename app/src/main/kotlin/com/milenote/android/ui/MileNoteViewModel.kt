@@ -1630,9 +1630,14 @@ class MileNoteViewModel(
         var resolvedCarId: String? = null
         val written = repository.save(syncHistory = true) { garage ->
                     before = garage
-                    val target = targetCarId
+                    val requested = targetCarId
                         ?.let { id -> garage.cars.firstOrNull { it.id == id } }
-                        ?: garage.activeCar
+                    if (targetCarId != null && requested == null) {
+                        throw IllegalStateException(
+                            tr("目标车辆不存在，请重新选择", "The target vehicle no longer exists — choose another"),
+                        )
+                    }
+                    val target = requested ?: garage.activeCar
                     resolvedCarId = target?.id
                     if (target == null) return@save garage
                     updateCar(garage, target.id) { ledger ->

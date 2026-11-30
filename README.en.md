@@ -133,7 +133,7 @@ Supported sources:
 | Qianji | XLSX, JSON |
 | MileNote full backup | JSON |
 
-While importing you can adjust field mapping, preview and edit records row by row, and skip detected duplicates. You can also send a file to MileNote through the Android share sheet.
+While importing you can adjust field mapping, preview and edit records row by row, and skip detected duplicates. Multi-sheet workbooks can be imported sheet by sheet, with a target vehicle selector; maintenance records may be imported without an odometer (they count as expenses but don't auto-complete service to-dos). You can also send a file to MileNote through the Android share sheet.
 
 Export comes in two forms:
 

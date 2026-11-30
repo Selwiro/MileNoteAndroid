@@ -64,6 +64,18 @@ internal class ImportWizardState(
     var sessionMessage by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * 本会话内刚新建、但 VM 的账本更新还没回灌到 Compose 的自定义分类。
+     *
+     * 新建分类后立即用它校验 / 显示，避免出现一瞬间的「请选择汽车费用分类」。
+     * 目标车切换或换文件时清空。
+     */
+    var createdCategories by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** 撤销上一步后优先恢复的工作表（否则「继续下一张」会跳到更早的待导入表）。 */
+    private var resumeSheetName: String? = null
+
     init {
         targetCarId = vm.state.value.activeCar?.id
     }
@@ -155,9 +167,20 @@ internal class ImportWizardState(
     val canUndoImport: Boolean
         get() = canUndoLastStep
 
-    /** 本次会话实际新增 / 更新过的记录编号（结果页「查看本次记录」用）。 */
+    /**
+     * 本次会话里**当前目标车**新增 / 更新过的记录编号（结果页「查看本次记录」用）。
+     *
+     * 多表会话可能导入到不同车辆；费用明细页只看当前车，所以只聚合当前目标车的编号，
+     * 避免按钮写「本次 N 条」却只能看到其中一部分。
+     */
     val importedRecordIds: Set<String>
-        get() = sheetProgress.flatMap { it.recordIds }.toSet()
+        get() {
+            val carId = targetCarId ?: vm.state.value.activeCar?.id ?: return emptySet()
+            return sheetProgress
+                .filter { it.targetCarId == carId }
+                .flatMap { it.recordIds }
+                .toSet()
+        }
 
     private var previewGeneration = 0
 
@@ -167,7 +190,12 @@ internal class ImportWizardState(
     /** 本次导入的目标车；id 失效时回退当前车。 */
     val targetLedger: Ledger? get() = cars.firstOrNull { it.id == targetCarId } ?: vm.state.value.activeCar
 
-    val targetCarName: String get() = DataLabels.vehicleName(targetLedger?.vehicle?.name.orEmpty())
+    val targetCarName: String
+        get() {
+            val vehicle = targetLedger?.vehicle ?: return ""
+            val name = DataLabels.vehicleName(vehicle.name)
+            return if (vehicle.plate.isBlank()) name else "$name · ${vehicle.plate.trim()}"
+        }
 
     val targetIsEv: Boolean get() = targetLedger?.isEv == true
 
@@ -192,7 +220,10 @@ internal class ImportWizardState(
 
     private val ledger get() = targetLedger
     private val records get() = ledger?.records.orEmpty()
-    private val customCategories get() = ledger?.customCategories.orEmpty()
+    private val customCategories get() = (ledger?.customCategories.orEmpty() + createdCategories).distinct()
+
+    /** 行编辑 / 默认分类下拉用的分类列表（含本会话刚新建的）。 */
+    val categoryOptions: List<String> get() = customCategories
 
     /** 当前车是否纯电（决定来源列表、字段标签与油费口径相关计算是否参与）。 */
     private val isEv: Boolean get() = ledger?.isEv == true
@@ -266,6 +297,8 @@ internal class ImportWizardState(
         undo = null
         sheetProgress = emptyList()
         sessionMessage = null
+        createdCategories = emptyList()
+        resumeSheetName = null
         error = null
         previewGeneration++
     }
@@ -557,6 +590,7 @@ internal class ImportWizardState(
     private fun ensureValidTargetForSource() {
         if (source != ImportSource.BEAR || !targetIsEv) return
         val fuelCar = cars.firstOrNull { !it.isEv } ?: return
+        if (fuelCar.id != targetCarId) createdCategories = emptyList()
         targetCarId = fuelCar.id
     }
 
@@ -588,6 +622,7 @@ internal class ImportWizardState(
         val src = source ?: return
         val current = sheetData ?: return
         if (name == current.activeSheet) return
+        resumeSheetName = null
         scope.launch {
             busy = true
             busyMessage = tr("正在读取工作表…", "Reading worksheet…")
@@ -807,7 +842,7 @@ internal class ImportWizardState(
                         val progress = SheetProgress(
                             name = currentSheet,
                             status = SheetStatus.IMPORTED,
-                            targetCarId = targetCarId.orEmpty(),
+                            targetCarId = (targetCarId ?: targetLedger?.id).orEmpty(),
                             targetCarName = targetCarName,
                             added = written.added,
                             merged = written.merged,
@@ -882,6 +917,7 @@ internal class ImportWizardState(
                         )
                     }
                 }
+                resumeSheetName = null
                 step = 2
             } catch (e: Exception) {
                 error = e.message ?: tr("导入失败，请重试", "Import failed — try again")
@@ -908,6 +944,7 @@ internal class ImportWizardState(
         error = null
         defaultCategory = ""
         fuelConflict = null
+        createdCategories = emptyList()
         if (step == 1) scheduleTablePreview()
     }
 
@@ -915,6 +952,7 @@ internal class ImportWizardState(
     fun createCategory(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        createdCategories = (createdCategories + trimmed).distinct()
         vm.addCustomCategory(trimmed, targetCarId)
         defaultCategory = trimmed
         if (step == 1) scheduleTablePreview()
@@ -924,7 +962,9 @@ internal class ImportWizardState(
     fun syncTargetCar() {
         val all = cars
         if (targetCarId == null || all.none { it.id == targetCarId }) {
-            targetCarId = vm.state.value.activeCar?.id
+            val next = vm.state.value.activeCar?.id
+            if (next != targetCarId) createdCategories = emptyList()
+            targetCarId = next
         }
     }
 
@@ -947,6 +987,7 @@ internal class ImportWizardState(
     private fun suggestTargetForSheet(sheetName: String) {
         val suggested = cars.firstOrNull { carMatchesSheetName(it.vehicle.name, sheetName) }
         if (suggested != null && (source != ImportSource.BEAR || !suggested.isEv)) {
+            if (suggested.id != targetCarId) createdCategories = emptyList()
             targetCarId = suggested.id
             return
         }
@@ -956,7 +997,11 @@ internal class ImportWizardState(
     /** 多工作表：继续处理下一张待导入的表。 */
     fun continueNextSheet() {
         if (busy) return
-        val next = sheetProgress.firstOrNull { it.status == SheetStatus.PENDING } ?: return
+        val next = resumeSheetName
+            ?.let { name -> sheetProgress.firstOrNull { it.name == name && it.status == SheetStatus.PENDING } }
+            ?: sheetProgress.firstOrNull { it.status == SheetStatus.PENDING }
+            ?: return
+        resumeSheetName = null
         val file = picked ?: return
         val src = source ?: return
         scope.launch {
@@ -974,7 +1019,16 @@ internal class ImportWizardState(
                     )
                 }
                 resetSheetPreviewState()
-                suggestTargetForSheet(next.name)
+                val storedTarget = sheetProgress
+                    .firstOrNull { it.name == next.name }
+                    ?.targetCarId
+                    .orEmpty()
+                if (storedTarget.isNotEmpty() && cars.any { it.id == storedTarget }) {
+                    if (storedTarget != targetCarId) createdCategories = emptyList()
+                    targetCarId = storedTarget
+                } else {
+                    suggestTargetForSheet(next.name)
+                }
                 setupSheet(data)
                 if (src == ImportSource.QIANJI) applyQianjiHeuristics()
                 step = 1
@@ -993,6 +1047,7 @@ internal class ImportWizardState(
     /** 多工作表：跳过当前这张，继续下一张或回到会话页。 */
     fun skipCurrentSheet() {
         if (busy) return
+        resumeSheetName = null
         val current = sheetData?.activeSheet.orEmpty()
         if (current.isEmpty()) return
         sheetProgress = sheetProgress.map {
@@ -1027,8 +1082,17 @@ internal class ImportWizardState(
                         tr("撤销失败：没有可撤销的导入内容", "Undo failed: there is nothing to undo"),
                     )
                 sheetProgress = sheetProgress.map {
-                    if (it.name == target.name) SheetProgress(it.name) else it
+                    if (it.name == target.name) {
+                        SheetProgress(
+                            name = it.name,
+                            targetCarId = it.targetCarId,
+                            targetCarName = it.targetCarName,
+                        )
+                    } else {
+                        it
+                    }
                 }
+                resumeSheetName = target.name
                 undo = null
                 result = WizardResult(
                     title = tr("已撤销上一步", "Last step undone"),

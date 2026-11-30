@@ -657,6 +657,20 @@ private fun PreviewStep(
         }
         item { FileSummaryCard(wizard = wizard, onPick = onPick) }
 
+        val currentSheet = wizard.sheetData?.activeSheet.orEmpty()
+        if (wizard.sheetProgress.firstOrNull { it.name == currentSheet }?.status == SheetStatus.IMPORTED) {
+            item {
+                MessageBar(
+                    message = tr(
+                        "这张工作表已经导入过；再次导入会按判重规则再处理一次，并覆盖本会话里它的撤销记录。",
+                        "This worksheet was already imported; importing again re-runs the duplicate rules " +
+                            "and replaces its undo entry in this session.",
+                    ),
+                    kind = MessageKind.WARNING,
+                )
+            }
+        }
+
         when (wizard.source) {
             ImportSource.BACKUP -> {
                 item { BackupSummaryCard(wizard = wizard) }
@@ -713,7 +727,7 @@ private fun PreviewStep(
         RowEditDialog(
             item = editingItem,
             ev = ev,
-            customCategories = wizard.targetLedger?.customCategories.orEmpty(),
+            customCategories = wizard.categoryOptions,
             onCreateCategory = { name -> wizard.createCategory(name) },
             onDismiss = { editingIndex = null },
             onReset = {
@@ -841,7 +855,11 @@ private fun TargetCarCard(
             WizardDropdown(
                 label = tr("目标车辆", "Target vehicle"),
                 selected = wizard.targetCarId.orEmpty(),
-                options = wizard.cars.map { it.id to DataLabels.vehicleName(it.vehicle.name) },
+                options = wizard.cars.map { car ->
+                    val plate = car.vehicle.plate.trim()
+                    val name = DataLabels.vehicleName(car.vehicle.name)
+                    car.id to if (plate.isEmpty()) name else "$name · $plate"
+                },
                 onSelect = { id -> id?.let { wizard.changeTargetCar(it) } },
             )
         } else {
@@ -913,6 +931,12 @@ private fun TableOptionsCard(
     wizard: ImportWizardState,
 ) {
     var showNewCategory by remember { mutableStateOf(false) }
+    val baseCategoryOptions = defaultCategoryOptions(wizard.targetLedger, wizard.targetIsEv)
+    val extraCategoryOptions = wizard.categoryOptions
+        .filter { name -> baseCategoryOptions.none { it.first == name } }
+        .map { name -> name to DataLabels.category(name, wizard.targetIsEv) }
+    val categoryOptions = baseCategoryOptions + extraCategoryOptions +
+        ("__new__" to tr("新建分类…", "New category…"))
     SectionCard(title = tr("导入选项", "Import options")) {
         if (wizard.source == ImportSource.CSV) {
             val missingIds = wizard.sheetData?.headers?.none { it.trim() == "记录编号" } == true
@@ -957,8 +981,7 @@ private fun TableOptionsCard(
             WizardDropdown(
                 label = tr("无法识别的分类统一归入", "Group unrecognized categories as"),
                 selected = wizard.defaultCategory,
-                options = defaultCategoryOptions(wizard.targetLedger, wizard.targetIsEv) +
-                    ("__new__" to tr("新建分类…", "New category…")),
+                options = categoryOptions,
                 onSelect = { value ->
                     if (value == "__new__") {
                         showNewCategory = true
@@ -1312,8 +1335,9 @@ private fun RowEditDialog(
         date = date,
         category = category,
         amount = amount,
-        payable = if (energy) payable else if (item.record.payable != null) "" else null,
-        discount = if (energy) discount else if (item.record.discount != null) "" else null,
+        // 非能源分类不显示应付 / 优惠，但也不清空原值（钱迹等来源可能本来就有）。
+        payable = if (energy) payable else null,
+        discount = if (energy) discount else null,
         odometer = if (energy || service) odometer else null,
         // 只提交当前分类专属字段；切到非能源分类时显式清空原能源值。
         liters = if (energy && !ev) liters else if (item.record.liters != null) "" else null,
