@@ -37,6 +37,65 @@ class MergeImportTest {
     }
 
     @Test
+    fun `bear reimport after location alias fills old record instead of adding duplicate`() {
+        // 1.0.1 之前「加油站名称 / 油号」没有映射，旧记录这两个字段为空；升级后重导同一份
+        // 小熊文件，完整签名会因地点变化而不一致，不能因此新增一条重复记录。
+        val old = fuelRecord(
+            "2026-01-02",
+            12345.0,
+            30.0,
+            amount = 220.0,
+            id = "old",
+            source = "小熊油耗",
+        )
+        val incoming = old.copy(id = "new", location = "示例加油站", fuelGrade = "92#")
+
+        val result = mergeFuelBatch(listOf(old), listOf(importedItem(incoming)), "bear")
+
+        assertEquals(0, result.added)
+        assertEquals(1, result.records.size)
+        assertEquals("示例加油站", result.records[0].location)
+        assertEquals("92#", result.records[0].fuelGrade)
+        assertEquals(1, result.merged)
+    }
+
+    @Test
+    fun `bear reimport with blank location is skipped not merged`() {
+        // 地点为空串时补字段逻辑不能把空串归一成 null，否则每次重导都会误报「合并」。
+        val old = fuelRecord(
+            "2026-01-02",
+            12345.0,
+            30.0,
+            amount = 220.0,
+            id = "old",
+            source = "小熊油耗",
+        ).copy(location = "", fuelGrade = "92#")
+        val incoming = old.copy(id = "new")
+
+        val result = mergeFuelBatch(listOf(old), listOf(importedItem(incoming)), "bear")
+
+        assertEquals(0, result.added)
+        assertEquals(0, result.merged)
+        assertEquals(1, result.skipped)
+        assertEquals("", result.records[0].location)
+    }
+
+    @Test
+    fun `bear records with different non-empty locations stay separate`() {
+        val first = fuelRecord(
+            "2026-01-02",
+            12345.0,
+            30.0,
+            amount = 220.0,
+            id = "first",
+            source = "小熊油耗",
+        ).copy(location = "A 站")
+        val second = first.copy(id = "second", location = "B 站")
+
+        assertNull(duplicateOf(listOf(first), second))
+    }
+
+    @Test
     fun `same id import without the other energy column keeps the old unit`() {
         // 1.0 审查 #9：车改成纯电后导出的旧格式 CSV 没有加油量列，原样导回时
         // 那一列是空的——空不等于清空，历史升数不能被 null 覆盖。

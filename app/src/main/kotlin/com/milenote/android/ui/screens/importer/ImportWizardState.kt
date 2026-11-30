@@ -341,6 +341,7 @@ internal class ImportWizardState(
             // 小熊 xlsx 常按车辆分表：优先当前车名对应的「油耗记录」表。
             if (detected == ImportSource.BEAR) {
                 data = withContext(Dispatchers.IO) { withPreferredBearSheet(data, name, bytes) }
+                bearHeaderError(data.headers)?.let { throw ImportFileException(it) }
             }
             source = detected
             picked = PickedFile(name, bytes.size.toLong(), bytes)
@@ -427,6 +428,7 @@ internal class ImportWizardState(
                     // 小熊 xlsx 常按车辆分表：优先当前车名对应的「油耗记录」表。
                     if (src == ImportSource.BEAR) {
                         data = withContext(Dispatchers.IO) { withPreferredBearSheet(data, name, bytes) }
+                        bearHeaderError(data.headers)?.let { throw ImportFileException(it) }
                     }
                     // 里程志 CSV 按表头二次校验：扩展名不可信，缺列时给可读提示而不是导入成空账。
                     if (src == ImportSource.CSV) {

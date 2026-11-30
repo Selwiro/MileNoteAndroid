@@ -145,16 +145,25 @@ internal fun detectSharedImportSource(
 internal fun manualImportSources(ev: Boolean): List<ImportSource> =
     if (ev) MANUAL_IMPORT_SOURCES.filter { it != ImportSource.BEAR } else MANUAL_IMPORT_SOURCES
 
+/** 车名与工作表名之间的常见分隔符；避免 `示例` 命中 `示例车A-油耗记录`。 */
+private val BEAR_SHEET_SEPARATORS: CharArray = charArrayOf('-', '_', ' ', '（', '(', '：', ':', '/', '·')
+
 /**
  * 小熊油耗 xlsx 多车导出：按当前车名预选工作表（纯函数，便于单测）。
  *
  * 小熊导出每辆车一张「<车名>-油耗记录」表，可能还有一张「<车名>-费用记录」。
- * 表名以当前车名开头时优先「油耗记录」；没有匹配返回 null（保持第一张可见表）。
+ * 表名以当前车名开头且后面是分隔符（`-`、`_`、空格、括号等）时才算匹配，
+ * 避免车名 `示例` 误命中 `示例车A-油耗记录`；同一辆车优先「油耗记录」。
+ * 没有匹配返回 null（保持第一张可见表）。
  */
 internal fun preferredBearSheet(vehicleName: String, sheetNames: List<String>): String? {
     val name = vehicleName.trim()
     if (name.isEmpty() || sheetNames.size <= 1) return null
-    val matches = sheetNames.filter { it.trim().startsWith(name, ignoreCase = true) }
+    val matches = sheetNames.filter { sheet ->
+        val sheetName = sheet.trim()
+        sheetName.startsWith(name, ignoreCase = true) &&
+            (sheetName.length == name.length || sheetName[name.length] in BEAR_SHEET_SEPARATORS)
+    }
     if (matches.isEmpty()) return null
     return matches.firstOrNull { it.contains("油耗") } ?: matches.first()
 }
@@ -401,6 +410,30 @@ internal fun mileNoteCsvHeaderError(headers: List<String>): String? {
         )
     }
     return null
+}
+
+/**
+ * 小熊油耗表头校验（读取后按列名判定）。
+ *
+ * 小熊导出至少要有「日期时间」和「总里程 / 加油量 / 费用类型名称」之一，并带一个熊格式标记列
+ * （机显单价 / 机显金额 / 油号 / 加油站名称 / 费用类型名称 / 亮灯 / 漏记）。这样既能接住
+ * 油耗记录表和费用记录表，又不会把同样通过 ZIP 签名的钱迹 XLSX 或里程志 CSV 误当小熊导入。
+ *
+ * @return 可直接展示的错误文案；null 表示通过。
+ */
+internal fun bearHeaderError(headers: List<String>): String? {
+    val names = headers.map { it.trim() }.toSet()
+    val hasDate = "日期时间" in names || "日期" in names || "时间" in names
+    val hasData = "总里程" in names || "加油量" in names || "费用类型名称" in names
+    val hasBearMarker = "机显单价" in names || "机显金额" in names || "油号" in names ||
+        "加油站名称" in names || "费用类型名称" in names || "亮灯" in names || "漏记" in names
+    if (hasDate && hasData && hasBearMarker) return null
+    return tr(
+        "这不像小熊油耗导出的表格（缺少「日期时间」「总里程 / 加油量 / 费用类型名称」" +
+            "「机显金额 / 油号 / 加油站名称」等列）；请确认来源或换文件",
+        "This doesn't look like a Bear export (missing Date & time, Odometer / Fuel amount / " +
+            "Expense type, or Bear-specific columns) — check the source or pick another file",
+    )
 }
 
 /** 文本前缀是否像里程志费用 CSV（BOM + 表头一定在开头，只解前 4 KB）。 */

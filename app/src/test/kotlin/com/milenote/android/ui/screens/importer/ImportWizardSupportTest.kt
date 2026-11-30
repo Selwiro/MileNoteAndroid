@@ -139,6 +139,25 @@ class ImportWizardSupportTest {
     }
 
     @Test
+    fun `bear header check accepts bear exports and rejects other sources`() {
+        // 旧 .xls / 新 .xlsx 的油耗记录表。
+        assertNull(
+            bearHeaderError(
+                listOf("日期时间", "总里程", "机显单价", "加油量", "实付金额", "油号", "加油站名称"),
+            ),
+        )
+        // 费用记录表。
+        assertNull(bearHeaderError(listOf("日期时间", "费用类型名称", "金额", "备注")))
+        // 钱迹：同样能通过 ZIP 签名，但没有小熊的数据列。
+        assertNotNull(bearHeaderError(listOf("时间", "类型", "金额", "分类")))
+        // 里程志 CSV：有总里程 / 加油量，但没有小熊格式标记列。
+        assertNotNull(
+            bearHeaderError(listOf("日期", "分类", "金额", "总里程", "加油量", "来源", "记录编号")),
+        )
+        assertNotNull(bearHeaderError(emptyList()))
+    }
+
+    @Test
     fun `milenote csv header check requires date category and amount`() {
         assertNull(
             mileNoteCsvHeaderError(
@@ -223,6 +242,8 @@ class ImportWizardSupportTest {
         assertNull(preferredBearSheet("示例车C", sheets))
         assertNull(preferredBearSheet("", sheets))
         assertNull(preferredBearSheet("示例车B", listOf("示例车B-油耗记录")))
+        // 车名只是另一辆车的前缀：不能误命中。
+        assertNull(preferredBearSheet("示例车", listOf("示例车A-油耗记录", "示例车B-油耗记录")))
         // 同一辆车同时有油耗与费用表时优先油耗记录。
         assertEquals(
             "A-油耗记录",

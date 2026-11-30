@@ -44,11 +44,30 @@ fun signature(record: Record): String = listOf(
 ).joinToString("|")
 
 /**
+ * 去掉地点的业务签名。
+ *
+ * 用于兼容旧版小熊油耗导入：1.0.1 之前 `加油站名称` 没有映射，旧记录的 location 为空；
+ * 新版本填上地点后完整签名会变，但其余字段一致时仍应视为同一笔。
+ * 字段顺序与 [signature] 保持一致，只去掉 location。
+ */
+private fun signatureIgnoringLocation(record: Record): String = listOf(
+    record.date,
+    Categories.normalize(record.category),
+    Numbers.toFixed2(record.amount),
+    record.odometer?.let { Numbers.jsString(it) } ?: "",
+    record.liters?.let { Numbers.jsString(it) } ?: "",
+    record.rate?.let { Numbers.jsString(it) } ?: "",
+    record.projects.orEmpty(),
+    record.time.orEmpty(),
+).joinToString("|")
+
+/**
  * 判重（Web `duplicateOf`，顺序敏感）：
  * 0. 记录 id 相同（里程志 CSV 回灌带「记录编号」，优先按 id 命中）；
  * 1. 已有记录的 `importedKeys` 含 `来源:编号`；
  * 2. 同来源且都有 `sourceId`，编号相同；
  * 3. 业务签名相同；
+ * 3b. 小熊油耗旧记录没有地点（早期未映射 `加油站名称`），其余签名一致且一侧地点为空时仍视为同一笔；
  * 4. 双方均为油费、同一天、金额差 < 0.005、来源不同（跨源同额视为同一笔）。
  */
 fun duplicateOf(records: List<Record>, record: Record): Record? {
@@ -64,6 +83,14 @@ fun duplicateOf(records: List<Record>, record: Record): Record? {
             continue
         }
         if (signature(x) == signature(record)) return x
+        // 兼容旧版小熊导入：旧记录 location 为空，新导入填了地点后签名会变；
+        // 其余字段一致且一侧地点为空时仍按同一笔处理，避免重复新增。
+        if (record.source == "小熊油耗" && x.source == record.source &&
+            (x.location.isNullOrEmpty() || record.location.isNullOrEmpty()) &&
+            signatureIgnoringLocation(x) == signatureIgnoringLocation(record)
+        ) {
+            return x
+        }
         // 跨源同额只在「同为燃油」或「同为纯电」时视为同一笔，升与度不互相判重。
         if (Categories.isEnergy(record.category) && Categories.isEnergy(x.category) &&
             (record.kwh == null) == (x.kwh == null) &&
@@ -277,7 +304,21 @@ fun mergeWithFuelChoices(
             } else {
                 val old = duplicateOf(result.filter { it.source == r.source }, r)
                 if (old != null) {
-                    skipped++
+                    // 旧版小熊导入没有地点 / 标号：重导时把新字段补到原记录，避免只能删了重导。
+                    // 两边地点都为空时保留原值（空串不要归一成 null，否则会被当成一次改动）。
+                    val filled = old.copy(
+                        location = old.location?.takeIf { it.isNotBlank() }
+                            ?: r.location?.takeIf { it.isNotBlank() }
+                            ?: old.location,
+                        fuelGrade = old.fuelGrade ?: r.fuelGrade,
+                    )
+                    if (filled != old) {
+                        val index = indexOfSame(result, old)
+                        if (index >= 0) result[index] = filled
+                        merged++
+                    } else {
+                        skipped++
+                    }
                 } else {
                     result.add(r.copy(fuelCounted = true))
                     added++
