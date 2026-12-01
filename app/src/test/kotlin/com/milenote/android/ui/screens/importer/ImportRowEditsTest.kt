@@ -197,6 +197,25 @@ class ImportRowEditsTest {
         assertEquals(50.0, edited.record.amount, 1e-9)
     }
 
+    @Test
+    fun `row energy kind follows the row not just the car`() {
+        val charging = item(
+            Record(
+                id = "charge-1",
+                date = "2026-01-05",
+                category = "油费",
+                amount = 12.5,
+                kwh = 30.0,
+                source = "钱迹",
+            ),
+        )
+        assertTrue(rowUsesCharge(charging, carIsEv = false))
+
+        val fuel = item(record().copy(liters = 40.0))
+        assertFalse(rowUsesCharge(fuel, carIsEv = false))
+        assertTrue(rowUsesCharge(fuel, carIsEv = true))
+    }
+
     // ---------- 预览生成（normalize → 编辑 → 排除 → 判重 → 油费冲突） ----------
 
     @Test

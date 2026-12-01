@@ -120,18 +120,40 @@ internal class ImportWizardState(
     var duplicates by mutableStateOf<Set<Int>>(emptySet())
         private set
 
-    /** 用户取消勾选的行下标。 */
-    var excluded by mutableStateOf<Set<Int>>(emptySet())
-        private set
+    /**
+     * 每张工作表各自保留「取消勾选」。
+     *
+     * 以前是全局一份，切表后 A 表的勾选会落到 B 表相同下标上。
+     */
+    private var excludedBySheet by mutableStateOf<Map<String, Set<Int>>>(emptyMap())
 
     /**
-     * 用户逐行修改（「修改第 N 行」弹层），键为原始文件行号（[ImportItem.row]）。
+     * 每张工作表各自保留「逐行修改」（键为原始文件行号 [ImportItem.row]）。
      *
-     * 用行号而不是列表下标做键：换字段映射 / 换工作表 / 改默认分类 / 勾选后
-     * 预览会重新生成（行顺序与条数可能变），已改过的行仍按原文件行号重新应用。
+     * 以前是全局一份：手动切表会把 A 表的修改带到 B 表；继续下一张 / 撤销后
+     * 又会把上一张的修改清掉。按表存后，切表、撤销、再回来都还在。
      */
-    var rowEdits by mutableStateOf<Map<Int, ImportRowEdit>>(emptyMap())
-        private set
+    private var rowEditsBySheet by mutableStateOf<Map<String, Map<Int, ImportRowEdit>>>(emptyMap())
+
+    /** 当前工作表名；空串表示还没读到表。 */
+    private val currentSheetKey: String get() = sheetData?.activeSheet.orEmpty()
+
+    /** 当前工作表取消勾选的行下标。 */
+    var excluded: Set<Int>
+        get() = excludedBySheet[currentSheetKey].orEmpty()
+        private set(value) {
+            excludedBySheet = excludedBySheet + (currentSheetKey to value)
+        }
+
+    /** 当前工作表逐行修改，键为原始文件行号（[ImportItem.row]）。 */
+    var rowEdits: Map<Int, ImportRowEdit>
+        get() = rowEditsBySheet[currentSheetKey].orEmpty()
+        private set(value) {
+            rowEditsBySheet = rowEditsBySheet + (currentSheetKey to value)
+        }
+
+    /** 本次会话的导入顺序；撤销按它倒序，而不是按工作表名顺序。 */
+    private var importedSheetOrder by mutableStateOf<List<String>>(emptyList())
 
     var fuelConflict by mutableStateOf<com.milenote.android.domain.calc.FuelBatchConflict?>(null)
         private set
@@ -184,6 +206,9 @@ internal class ImportWizardState(
 
     private var previewGeneration = 0
 
+    /** 单行勾选触发的油费冲突计算序号；切表 / 新预览后旧结果直接丢弃。 */
+    private var fuelConflictSeq = 0
+
     /** 当前所有车辆（目标车下拉用）。 */
     val cars: List<Ledger> get() = vm.state.value.garage?.cars.orEmpty()
 
@@ -207,10 +232,26 @@ internal class ImportWizardState(
     val hasPendingSheets: Boolean get() = sheetProgress.any { it.status == SheetStatus.PENDING }
 
     val canUndoLastStep: Boolean
-        get() = sheetProgress.any { it.status == SheetStatus.IMPORTED && it.undo != null }
+        get() = importedSheetOrder.any { name ->
+            sheetProgress.any {
+                it.name == name && it.status == SheetStatus.IMPORTED && it.undo != null
+            }
+        }
 
-    /** 当前工作表名推断出的车名（如 `示例车A-油耗记录` → `示例车A`）。 */
-    val suggestedCarName: String get() = sheetVehicleName(sheetData?.activeSheet.orEmpty())
+    /**
+     * 当前工作表名推断出的车名（如 `示例车A-油耗记录` → `示例车A`）。
+     *
+     * 先按完整车名做分隔符边界匹配：车名本身带空格 / 连字符（如 `A-B`）时，
+     * 不能简单截到第一个分隔符，否则会把已有车辆误判成「还没有这辆车」。
+     */
+    val suggestedCarName: String
+        get() {
+            val sheetName = sheetData?.activeSheet.orEmpty()
+            return cars.firstOrNull { carMatchesSheetName(it.vehicle.name, sheetName) }
+                ?.vehicle?.name
+                ?.takeIf { it.isNotBlank() }
+                ?: sheetVehicleName(sheetName)
+        }
 
     /** 推断出的车名还没有对应车辆。 */
     val suggestedCarMissing: Boolean
@@ -287,8 +328,9 @@ internal class ImportWizardState(
         mapping = emptyMap()
         tableItems = emptyList()
         duplicates = emptySet()
-        excluded = emptySet()
-        rowEdits = emptyMap()
+        excludedBySheet = emptyMap()
+        rowEditsBySheet = emptyMap()
+        importedSheetOrder = emptyList()
         fuelConflict = null
         defaultCategory = ""
         backupPreview = null
@@ -325,6 +367,9 @@ internal class ImportWizardState(
         // 1.0 UX 走查：第二份文件的预览会混入上一份的信息（表头 / 行数 / 工作表）。
         // 每次读新文件都先清干净文件级状态，再写这一次的解析结果。
         resetFile()
+        // 手动换文件后不再处于「来自分享」，否则顶部会一直挂着分享提示。
+        fromShare = false
+        sharedFileName = ""
         busy = true
         busyMessage = tr("正在读取文件…", "Reading file…")
         error = null
@@ -376,6 +421,10 @@ internal class ImportWizardState(
         if (busy) return
         fromShare = true
         sharedFileName = fileName.ifBlank { tr("分享导入", "Shared import") }
+        // 分享进来也是新文件：先把上一份表头 / 预览 / 进度 / 行编辑清干净。
+        // resetFile 不清 fromShare / sharedFileName，所以放在赋值之后。
+        resetFile()
+        source = null
         error = null
         if (bytes.isEmpty()) {
             error = tr("分享内容为空，无法导入", "Shared content is empty and can't be imported")
@@ -576,6 +625,10 @@ internal class ImportWizardState(
         // 换文件时重建会话进度；同一文件内切表时保留已导入 / 已跳过的状态。
         if (sheetProgress.map { it.name } != names) {
             sheetProgress = names.map { SheetProgress(it) }
+            // 新文件的表名可能和上一份相同；文件级状态必须一起清，否则会继承旧编辑 / 进度。
+            excludedBySheet = emptyMap()
+            rowEditsBySheet = emptyMap()
+            importedSheetOrder = emptyList()
         }
         if (targetCarId == null) targetCarId = vm.state.value.activeCar?.id
         ensureValidTargetForSource()
@@ -618,6 +671,7 @@ internal class ImportWizardState(
 
     /** 切换 Excel 工作表（CSV / JSON 忽略）。 */
     fun switchSheet(name: String) {
+        if (busy) return
         val file = picked ?: return
         val src = source ?: return
         val current = sheetData ?: return
@@ -636,6 +690,9 @@ internal class ImportWizardState(
                         allowJsonFallback = src == ImportSource.QIANJI,
                     )
                 }
+                // 先清掉上一张表的预览行，再换成新表；否则预览还没算完时
+                // 「导入」按钮可能拿旧表的行、按新表名记进度。
+                resetSheetPreviewState()
                 setupSheet(data)
                 if (src == ImportSource.QIANJI) applyQianjiHeuristics()
                 scheduleTablePreview()
@@ -691,9 +748,15 @@ internal class ImportWizardState(
         val snapshot = tableItems
         val base = records
         val ev = isEv
+        val generation = previewGeneration
+        val sequence = ++fuelConflictSeq
         scope.launch {
             try {
-                fuelConflict = withContext(Dispatchers.Default) { fuelConflictOf(base, snapshot, ev) }
+                val conflict = withContext(Dispatchers.Default) { fuelConflictOf(base, snapshot, ev) }
+                // 切表 / 新预览之后才返回的旧结果不要覆盖新表。
+                if (generation == previewGeneration && sequence == fuelConflictSeq) {
+                    fuelConflict = conflict
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -772,7 +835,14 @@ internal class ImportWizardState(
     fun confirm(overwriteDuplicates: Boolean = false) {
         if (busy) return
         val src = source ?: return
-        val currentLedger = ledger
+        // 点导入这一刻把目标车 / 工作表 / 表类型定死：写库后的进度、撤销、
+        // 「记入」都用这份快照，避免用户在等待期间切车/切表导致归错。
+        val carId = targetCarId ?: vm.state.value.activeCar?.id
+        val carName = targetCarName
+        val sheetName = sheetData?.activeSheet.orEmpty()
+        val bearExpense = bearExpenseSheet
+        val fuelTank = hasFuelTank
+        val duplicateIndexes = duplicates
         scope.launch {
             busy = true
             busyMessage = tr("正在应用导入…", "Applying import…")
@@ -824,26 +894,26 @@ internal class ImportWizardState(
                         // domain 的 `isFuelSourceRecord` 排除，不会被写 fuelCounted。
                         // 里程志 CSV 是「原样回灌」：不分油费口径，也不做覆盖删除（同编号原位更新）。
                         // 小熊「费用记录」表没有油费口径可选：保养 / 保险等按普通支出合并。
-                        val withFuelTank = hasFuelTank && src != ImportSource.CSV && !bearExpenseSheet
+                        val withFuelTank = fuelTank && src != ImportSource.CSV && !bearExpense
                         // 等待真实写库结果再展示成功：修复「先报成功、后写库失败」。
                         val written = vm.applyImportAwait(
                             items,
                             if (withFuelTank) fuelBasis else null,
                             overwriteDuplicates,
-                            targetCarId = targetCarId,
+                            targetCarId = carId,
                         )
                         undo = written.undo
-                        val missingOdometer = items.count {
-                            it.isValid &&
-                                Categories.normalize(it.record.category) in ODOMETER_REQUIRED_CATEGORIES &&
-                                it.record.odometer == null
+                        val missingOdometer = items.withIndex().count { (index, item) ->
+                            index !in duplicateIndexes &&
+                                item.isValid &&
+                                Categories.normalize(item.record.category) in ODOMETER_REQUIRED_CATEGORIES &&
+                                item.record.odometer == null
                         }
-                        val currentSheet = sheetData?.activeSheet.orEmpty()
                         val progress = SheetProgress(
-                            name = currentSheet,
+                            name = sheetName,
                             status = SheetStatus.IMPORTED,
-                            targetCarId = (targetCarId ?: targetLedger?.id).orEmpty(),
-                            targetCarName = targetCarName,
+                            targetCarId = carId.orEmpty(),
+                            targetCarName = carName,
                             added = written.added,
                             merged = written.merged,
                             skipped = written.skipped,
@@ -853,11 +923,13 @@ internal class ImportWizardState(
                             recordIds = written.undo?.touched?.keys.orEmpty(),
                             undo = written.undo,
                         )
-                        sheetProgress = if (sheetProgress.any { it.name == currentSheet }) {
-                            sheetProgress.map { if (it.name == currentSheet) progress else it }
+                        sheetProgress = if (sheetProgress.any { it.name == sheetName }) {
+                            sheetProgress.map { if (it.name == sheetName) progress else it }
                         } else {
                             sheetProgress + progress
                         }
+                        // 同一个表重新导入时移到栈顶，撤销仍按实际最后导入的那张。
+                        importedSheetOrder = (importedSheetOrder - sheetName) + sheetName
                         result = WizardResult(
                             title = if (overwriteDuplicates) {
                                 tr("导入完成（已覆盖重复）", "Import complete (duplicates overwritten)")
@@ -897,7 +969,7 @@ internal class ImportWizardState(
                                         "other rows are added or skipped by the usual duplicate rules.",
                                 )
 
-                                src == ImportSource.BEAR && bearExpenseSheet -> tr(
+                                src == ImportSource.BEAR && bearExpense -> tr(
                                     "小熊费用记录只记支出，不会自动完成保养待办；缺总里程的保养行可在预览里补。",
                                     "Bear expense records are expenses only; service to-dos aren't auto-completed. " +
                                         "Add an odometer in the preview if you know it.",
@@ -932,6 +1004,8 @@ internal class ImportWizardState(
 
     /** 切换目标车辆：预览的判重、油费冲突、字段标签全部按新车辆重算。 */
     fun changeTargetCar(id: String) {
+        // 导入 / 撤销进行中不改目标车，避免进度和实际写入的车对不上。
+        if (busy) return
         val car = cars.firstOrNull { it.id == id } ?: return
         if (source == ImportSource.BEAR && car.isEv) {
             error = tr(
@@ -948,14 +1022,31 @@ internal class ImportWizardState(
         if (step == 1) scheduleTablePreview()
     }
 
-    /** 新建自定义分类并选中；写到目标车，避免写错车。 */
+    /**
+     * 只新增自定义分类，不改表级默认分类。
+     *
+     * 行编辑弹层里的「新建分类…」用它：那一行只是要一个新分类，
+     * 不应该顺手把整张表「无法识别的分类统一归入」也改掉。
+     */
+    fun addCategory(name: String) {
+        if (addCategoryInternal(name) != null && step == 1) scheduleTablePreview()
+    }
+
+    /** 新建自定义分类并设为表级默认分类（导入选项里的「新建分类…」用）。 */
     fun createCategory(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        createdCategories = (createdCategories + trimmed).distinct()
-        vm.addCustomCategory(trimmed, targetCarId)
+        val trimmed = addCategoryInternal(name) ?: return
         defaultCategory = trimmed
         if (step == 1) scheduleTablePreview()
+    }
+
+    private fun addCategoryInternal(name: String): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed !in createdCategories) {
+            createdCategories = (createdCategories + trimmed).distinct()
+        }
+        vm.addCustomCategory(trimmed, targetCarId)
+        return trimmed
     }
 
     /** 账本 / 车辆列表变化后校正目标车（冷启动或目标车被删）。 */
@@ -966,19 +1057,20 @@ internal class ImportWizardState(
             if (next != targetCarId) createdCategories = emptyList()
             targetCarId = next
         }
+        // 目标车改成纯电而来源是小熊时，仍需退到油车，不能只靠 selectSource 的入口检查。
+        ensureValidTargetForSource()
     }
 
-    /** 清掉单张表的预览状态，准备读下一张。 */
+    /** 清掉单张表的预览状态，准备读下一张。行编辑 / 勾选按表保存在外面，这里不动。 */
     private fun resetSheetPreviewState() {
         mapping = emptyMap()
         tableItems = emptyList()
         duplicates = emptySet()
-        excluded = emptySet()
-        rowEdits = emptyMap()
         fuelConflict = null
         defaultCategory = ""
         result = null
         undo = null
+        sessionMessage = null
         error = null
         previewGeneration++
     }
@@ -1053,6 +1145,7 @@ internal class ImportWizardState(
         sheetProgress = sheetProgress.map {
             if (it.name == current) it.copy(status = SheetStatus.SKIPPED) else it
         }
+        importedSheetOrder = importedSheetOrder - current
         if (sheetProgress.any { it.status == SheetStatus.PENDING }) {
             continueNextSheet()
         } else {
@@ -1068,8 +1161,12 @@ internal class ImportWizardState(
     /** 撤销上一步（最后一张已导入的表）；留在会话页，可继续撤销或重新导入。 */
     fun undoLastStep() {
         if (busy) return
-        val target = sheetProgress.lastOrNull {
-            it.status == SheetStatus.IMPORTED && it.undo != null
+        // 按实际导入顺序倒着找，而不是按工作表名顺序；「继续导入下一张」会跳回更早的
+        // 待导入表，所以两者经常不一致。
+        val target = importedSheetOrder.asReversed().firstNotNullOfOrNull { name ->
+            sheetProgress.firstOrNull {
+                it.name == name && it.status == SheetStatus.IMPORTED && it.undo != null
+            }
         } ?: return
         scope.launch {
             busy = true
@@ -1092,6 +1189,7 @@ internal class ImportWizardState(
                         it
                     }
                 }
+                importedSheetOrder = importedSheetOrder - target.name
                 resumeSheetName = target.name
                 undo = null
                 result = WizardResult(

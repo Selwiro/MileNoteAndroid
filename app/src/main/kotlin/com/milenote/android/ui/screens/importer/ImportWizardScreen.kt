@@ -728,7 +728,7 @@ private fun PreviewStep(
             item = editingItem,
             ev = ev,
             customCategories = wizard.categoryOptions,
-            onCreateCategory = { name -> wizard.createCategory(name) },
+            onCreateCategory = { name -> wizard.addCategory(name) },
             onDismiss = { editingIndex = null },
             onReset = {
                 wizard.clearRowEdit(editingItem.row)
@@ -1213,7 +1213,8 @@ private fun TablePreviewRow(
     val canSelect = !hasError
     val checked = canSelect && !item.exclude
     val edited = wizard.rowEdit(item.row) != null
-    val missingServiceOdometer = !hasError &&
+    val rowEv = rowUsesCharge(item, carIsEv = ev)
+    val missingServiceOdometer = !hasError && !item.exclude &&
         Categories.normalize(item.record.category) in ODOMETER_REQUIRED_CATEGORIES &&
         item.record.odometer == null
     val note = when {
@@ -1291,7 +1292,30 @@ private fun TablePreviewRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
-        ev = ev,
+        ev = rowEv,
+    )
+}
+
+/**
+ * 弹层打开时的「原样」草稿：用当前行数据拼出和 [RowEditDialog] 一样的 patch。
+ * 保存时若与它相等，说明用户什么都没改，不再记一条「已修改」。
+ */
+private fun baselineRowEdit(item: ImportItem, carIsEv: Boolean): ImportRowEdit {
+    val energy = Categories.isEnergy(item.record.category)
+    val service = Categories.normalize(item.record.category) in SERVICE_CATEGORIES
+    val rowEv = rowUsesCharge(item, carIsEv = carIsEv)
+    return ImportRowEdit(
+        date = item.record.date,
+        category = item.record.category,
+        amount = editableNumber(item.record.amount),
+        payable = if (energy) editableNumber(item.record.payable) else null,
+        discount = if (energy) editableNumber(item.record.discount) else null,
+        odometer = if (energy || service) editableNumber(item.record.odometer) else null,
+        liters = if (energy && !rowEv) editableNumber(item.record.liters) else if (item.record.liters != null) "" else null,
+        kwh = if (energy && rowEv) editableNumber(item.record.kwh) else if (item.record.kwh != null) "" else null,
+        unitPrice = if (energy) editableNumber(item.record.unitPrice) else if (item.record.unitPrice != null) "" else null,
+        note = item.record.note,
+        full = if (energy) item.record.full else false,
     )
 }
 
@@ -1331,6 +1355,8 @@ private fun RowEditDialog(
 
     val energy = Categories.isEnergy(category)
     val service = Categories.normalize(category) in SERVICE_CATEGORIES
+    // 这一行实际是「充电」还是「加油」：纯电都算充电；插混看行内是度还是升。
+    val rowEv = rowUsesCharge(item, carIsEv = ev)
     val draft = ImportRowEdit(
         date = date,
         category = category,
@@ -1340,8 +1366,8 @@ private fun RowEditDialog(
         discount = if (energy) discount else null,
         odometer = if (energy || service) odometer else null,
         // 只提交当前分类专属字段；切到非能源分类时显式清空原能源值。
-        liters = if (energy && !ev) liters else if (item.record.liters != null) "" else null,
-        kwh = if (energy && ev) kwh else if (item.record.kwh != null) "" else null,
+        liters = if (energy && !rowEv) liters else if (item.record.liters != null) "" else null,
+        kwh = if (energy && rowEv) kwh else if (item.record.kwh != null) "" else null,
         unitPrice = if (energy) unitPrice else if (item.record.unitPrice != null) "" else null,
         note = note,
         full = if (energy) full else false,
@@ -1386,7 +1412,7 @@ private fun RowEditDialog(
                 WizardDropdown(
                     label = tr("分类", "Category"),
                     selected = category,
-                    options = editCategoryOptions(category, customCategories, ev) +
+                    options = editCategoryOptions(category, customCategories, rowEv) +
                         ("__new__" to tr("新建分类…", "New category…")),
                     onSelect = { value ->
                         if (value == "__new__") {
@@ -1429,7 +1455,7 @@ private fun RowEditDialog(
                     )
                 }
                 if (energy) {
-                    if (ev) {
+                    if (rowEv) {
                         EditNumberField(
                             label = tr("充电量（%s）", "Charge amount (%s)", Units.energyUnit),
                             value = kwh,
@@ -1443,7 +1469,7 @@ private fun RowEditDialog(
                         )
                     }
                     EditNumberField(
-                        label = if (ev) {
+                        label = if (rowEv) {
                             tr("电价（%s）", "Price (%s)", Units.pricePerEnergy)
                         } else {
                             tr("油价（%s）", "Fuel price (%s)", Units.pricePerVolume)
@@ -1467,7 +1493,7 @@ private fun RowEditDialog(
                     ) {
                         Checkbox(checked = full, onCheckedChange = { full = it })
                         Text(
-                            text = if (ev) tr("已充满", "Fully charged") else tr("已加满", "Full tank"),
+                            text = if (rowEv) tr("已充满", "Fully charged") else tr("已加满", "Full tank"),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -1484,7 +1510,12 @@ private fun RowEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(draft) }) {
+            TextButton(
+                onClick = {
+                    // 原样保存不算修改：保留（或不产生）这一行的编辑记录。
+                    if (draft == baselineRowEdit(item, ev)) onDismiss() else onSave(draft)
+                },
+            ) {
                 Text(tr("保存", "Save"))
             }
         },
@@ -1671,8 +1702,8 @@ private fun ResultStep(
         item {
             MessageBar(
                 message = tr(
-                    "导入已完成。若数量与预览不同，以费用记录 / 保养计划表为准。",
-                    "Import complete. If counts differ from the preview, trust the " +
+                    "若数量与预览不同，以费用记录 / 保养计划表为准。",
+                    "If counts differ from the preview, trust the " +
                         "records and service plan.",
                 ),
                 kind = MessageKind.INFO,

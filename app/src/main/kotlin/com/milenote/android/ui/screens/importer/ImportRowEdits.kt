@@ -103,6 +103,15 @@ internal fun applyRowEdits(
         items.map { applyRowEdit(it, edits[it.row], customCategories, requireServiceOdometer) }
     }
 
+/**
+ * 这一行实际按「充电」还是「加油」编辑。
+ *
+ * 纯电车的行都是充电；插混车不能只看车，要看行内填的是「度」还是「升」：
+ * 充电行（kwh 有值、liters 为空）如果按加油行编辑，保存会把 kwh 清掉。
+ */
+internal fun rowUsesCharge(item: ImportItem, carIsEv: Boolean): Boolean =
+    carIsEv || (item.record.kwh != null && item.record.liters == null)
+
 // ---------------------------------------------------------------------------------------------
 // 预览生成（纯函数，wizard 实际调用）
 // ---------------------------------------------------------------------------------------------

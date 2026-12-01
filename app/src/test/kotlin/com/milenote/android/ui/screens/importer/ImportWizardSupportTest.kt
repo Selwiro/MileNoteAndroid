@@ -264,6 +264,16 @@ class ImportWizardSupportTest {
     }
 
     @Test
+    fun `car name containing separators still matches its worksheet`() {
+        // 车名本身带空格 / 连字符：不能截到第一个分隔符再比，否则会误报「还没有这辆车」。
+        assertTrue(carMatchesSheetName("A-B", "A-B-油耗记录"))
+        assertTrue(carMatchesSheetName("A B", "A B-费用记录"))
+        assertTrue(carMatchesSheetName("A-B", "A-B"))
+        assertFalse(carMatchesSheetName("A", "AB-油耗记录"))
+        assertFalse(carMatchesSheetName("A-B", "A-BC-油耗记录"))
+    }
+
+    @Test
     fun `milenote hidden columns stay out of field mapping`() {
         val order = importFieldOrder(ev = false)
         assertFalse(order.contains("recordId"))

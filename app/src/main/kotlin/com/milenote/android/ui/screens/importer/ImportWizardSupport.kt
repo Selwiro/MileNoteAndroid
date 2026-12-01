@@ -216,11 +216,18 @@ internal fun sheetVehicleName(sheetName: String): String {
     return if (index > 0) trimmed.substring(0, index).trim() else ""
 }
 
-/** 车名与工作表前缀是否匹配（忽略大小写、去空白）。 */
+/**
+ * 车名与工作表前缀是否匹配（忽略大小写、去空白）。
+ *
+ * 用完整车名做「前缀 + 分隔符边界」判断，而不是先截第一个分隔符：
+ * 车名本身可能含空格 / 连字符（`A-B`、`我的 爱车`），截断会误判成另一辆车。
+ */
 internal fun carMatchesSheetName(carName: String, sheetName: String): Boolean {
-    val prefix = sheetVehicleName(sheetName)
-    if (prefix.isEmpty()) return false
-    return carName.trim().equals(prefix, ignoreCase = true)
+    val name = carName.trim()
+    if (name.isEmpty()) return false
+    val sheet = sheetName.trim()
+    if (!sheet.startsWith(name, ignoreCase = true)) return false
+    return sheet.length == name.length || sheet[name.length] in BEAR_SHEET_SEPARATORS
 }
 
 // ---------------------------------------------------------------------------------------------
