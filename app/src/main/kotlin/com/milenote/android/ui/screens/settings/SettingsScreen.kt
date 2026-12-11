@@ -159,6 +159,8 @@ private data class VehicleEditTarget(
     val id: String?,
     val vehicle: Vehicle,
     val recordCount: Int,
+    /** 记录里的最大读数；编辑时用来预填「当前总里程」，新增为 null。 */
+    val maxRecordKm: Double? = null,
 )
 
 /**
@@ -664,6 +666,7 @@ fun SettingsScreen(
             id = id,
             vehicle = ledger?.vehicle ?: blankVehicle(),
             recordCount = ledger?.records?.size ?: 0,
+            maxRecordKm = ledger?.records?.mapNotNull { it.odometer }?.maxOrNull(),
         )
     }
 
@@ -996,6 +999,7 @@ fun SettingsScreen(
     editing?.let { target ->
         VehicleEditorDialog(
             initial = target.vehicle,
+            suggestedCurrentKm = target.maxRecordKm,
             title = if (target.id == null) tr("添加车辆", "Add vehicle") else tr("编辑车辆", "Edit vehicle"),
             recordCount = target.recordCount,
             onDismiss = { editing = null },

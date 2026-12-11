@@ -256,9 +256,46 @@ class DataHealthTest {
             vehicle = Vehicle(currentKm = 55_000.0, startKm = 56_000.0),
         )
         val issues = dataHealth(dirty, today).issues
-        assertNotNull(issues.firstOrNull { it.code == HealthCodes.VEHICLE_MILEAGE_CONFLICT })
-        assertNotNull(issues.firstOrNull { it.code == HealthCodes.START_ABOVE_CURRENT })
-        assertTrue(issues.all { it.fix == HealthFix.OPEN_VEHICLE })
+        val conflict = issues.firstOrNull { it.code == HealthCodes.VEHICLE_MILEAGE_CONFLICT }
+        assertNotNull(conflict)
+        assertEquals(HealthFix.ADOPT_CURRENT_KM, conflict?.fix)
+        assertEquals(60_000.0, conflict?.suggestedKm ?: 0.0, 0.0)
+        val startAbove = issues.firstOrNull { it.code == HealthCodes.START_ABOVE_CURRENT }
+        assertNotNull(startAbove)
+        assertEquals(HealthFix.OPEN_VEHICLE, startAbove?.fix)
+    }
+
+    @Test
+    fun `adopting current mileage raises the vehicle field and clears the conflict`() {
+        val dirty = ledger(
+            records = listOf(Record(id = "r1", date = "2026-11-01", category = "保养", amount = 500.0, odometer = 60_000.0)),
+            vehicle = Vehicle(currentKm = 55_000.0),
+        )
+        assertTrue(codes(dirty).contains(HealthCodes.VEHICLE_MILEAGE_CONFLICT))
+
+        val fixed = adoptCurrentMileage(dirty)
+        assertEquals(60_000.0, fixed.vehicle.currentKm, 0.0)
+        assertFalse(codes(fixed).contains(HealthCodes.VEHICLE_MILEAGE_CONFLICT))
+        // 其他字段原样保留。
+        assertEquals(dirty.records, fixed.records)
+    }
+
+    @Test
+    fun `adopting current mileage never lowers a manual reading`() {
+        val manual = ledger(
+            records = listOf(Record(id = "r1", date = "2026-11-01", category = "停车费", amount = 1.0, odometer = 49_000.0)),
+            vehicle = Vehicle(currentKm = 52_000.0),
+        )
+        assertEquals(52_000.0, adoptCurrentMileage(manual).vehicle.currentKm, 0.0)
+    }
+
+    @Test
+    fun `adopting current mileage ignores records without odometer`() {
+        val noReadings = ledger(
+            records = listOf(Record(id = "r1", date = "2026-11-01", category = "停车费", amount = 1.0)),
+            vehicle = Vehicle(currentKm = 55_000.0),
+        )
+        assertEquals(55_000.0, adoptCurrentMileage(noReadings).vehicle.currentKm, 0.0)
     }
 
     @Test

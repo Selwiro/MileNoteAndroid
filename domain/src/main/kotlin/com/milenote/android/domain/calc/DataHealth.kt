@@ -34,6 +34,9 @@ enum class HealthFix {
 
     /** 把这条油费记录标记为「计入成本」。 */
     MARK_FUEL_COUNTED,
+
+    /** 把车辆「当前总里程」提升到记录里的最大读数（只升不降）。 */
+    ADOPT_CURRENT_KM,
 }
 
 /** 一条体检结果。 */
@@ -48,6 +51,8 @@ data class HealthIssue(
     val recordId: String? = null,
     val reminderId: String? = null,
     val fix: HealthFix? = null,
+    /** [HealthFix.ADOPT_CURRENT_KM] 要采用的目标里程（其余动作不使用）。 */
+    val suggestedKm: Double? = null,
 ) {
     /**
      * 稳定 key：`code:记录/提醒 id`，用于「忽略」。
@@ -333,7 +338,9 @@ fun dataHealth(ledger: Ledger, today: LocalDate = Dates.today()): HealthReport {
                 Format.fmt(storedKm),
                 Format.fmt(maxReading),
             ),
-            fix = HealthFix.OPEN_VEHICLE,
+            // 一键采纳：记录读数已经是统计口径，车辆字段只是没跟上；只升不降。
+            fix = HealthFix.ADOPT_CURRENT_KM,
+            suggestedKm = maxReading,
         )
     }
     if (storedKm > 0 && startKm != null && startKm > storedKm) {
@@ -426,3 +433,19 @@ fun markFuelCounted(ledger: Ledger, recordId: String): Ledger =
             if (record.id == recordId) record.copy(fuelCounted = true) else record
         },
     )
+
+/**
+ * 把车辆「当前总里程」提升到记录里的最大读数（[HealthFix.ADOPT_CURRENT_KM]）。
+ *
+ * 只升不降：手填值本来就允许高于所有记录（用户看过仪表盘但还没记账），
+ * 所以这里只补「字段落后于记录」的情况；要下调请回车辆编辑里手动改。
+ * 不把 `startKm` 算进来：初始里程高于当前里程是另一条独立的错。
+ */
+fun adoptCurrentMileage(ledger: Ledger): Ledger {
+    val highest = ledger.records
+        .mapNotNull { it.odometer }
+        .filter { it.isFinite() && it > 0.0 }
+        .maxOrNull() ?: return ledger
+    if (highest <= ledger.vehicle.currentKm) return ledger
+    return ledger.copy(vehicle = ledger.vehicle.copy(currentKm = highest))
+}

@@ -74,6 +74,7 @@ import com.milenote.android.domain.calc.removeRecords
 import com.milenote.android.domain.calc.removeDuplicateRecords
 import com.milenote.android.domain.calc.repairReminders
 import com.milenote.android.domain.calc.markFuelCounted
+import com.milenote.android.domain.calc.adoptCurrentMileage
 import com.milenote.android.domain.calc.dataHealth
 import com.milenote.android.domain.calc.HealthFix
 import com.milenote.android.domain.calc.HealthIssue
@@ -810,6 +811,16 @@ class MileNoteViewModel(
                     }
                     _state.value = _state.value.copy(
                         message = savedMessage(tr("已计入成本", "Marked as counted")),
+                    )
+                }
+            }
+            HealthFix.ADOPT_CURRENT_KM -> {
+                viewModelScope.launch {
+                    repository.update(syncHistory = false) { garage ->
+                        updateActive(garage) { adoptCurrentMileage(it) }
+                    }
+                    _state.value = _state.value.copy(
+                        message = savedMessage(tr("当前里程已更新", "Current mileage updated")),
                     )
                 }
             }

@@ -107,6 +107,8 @@ import kotlinx.coroutines.withContext
  * 新增走 `vm.addVehicle(vehicle)`、编辑走 `vm.saveVehicle(vehicle, prunePowertrainReminders)`。
  *
  * @param initial 初始车辆（新增时传 `blankVehicle()`）。
+ * @param suggestedCurrentKm 记录里的最大读数；编辑时用它预填「当前总里程」，保存即采纳。
+ *   新增车辆传 null。
  * @param title 顶栏标题（「添加车辆」/「编辑车辆」）。
  * @param recordCount 该车已有记录数（删除提示 / 动力类型切换确认用）。
  * @param onDismiss 关闭弹层。
@@ -121,6 +123,7 @@ internal fun VehicleEditorDialog(
     onDismiss: () -> Unit,
     onSave: (Vehicle, Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
+    suggestedCurrentKm: Double? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -131,8 +134,14 @@ internal fun VehicleEditorDialog(
     // 动力类型：缺省/null 视为燃油；只在本对话框内切换，确认保存后才写回账本。
     var powertrainKey by remember(initial) { mutableStateOf(initial.powertrainKey) }
     var fuelGrade by remember(initial) { mutableStateOf(initial.fuelGrade ?: "92#") }
-    var currentKmText by remember(initial) {
-        mutableStateOf(if (initial.currentKm > 0.0) Format.fmt(initial.currentKm) else "")
+    var currentKmText by remember(initial, suggestedCurrentKm) {
+        // 记录里的更大读数已经是统计口径，打开编辑器时直接预填最大值：保存车辆资料即采纳，
+        // 不用再跑一次体检点「更新为 13,000」。
+        val effective = maxOf(
+            initial.currentKm,
+            suggestedCurrentKm?.takeIf { it.isFinite() } ?: 0.0,
+        )
+        mutableStateOf(if (effective > 0.0) Format.fmt(effective) else "")
     }
     var startKmText by remember(initial) { mutableStateOf(initial.startKm?.let { Format.fmt(it) } ?: "") }
     var companionDate by remember(initial) {

@@ -26,6 +26,7 @@ import com.milenote.android.domain.calc.HealthFix
 import com.milenote.android.domain.calc.HealthIssue
 import com.milenote.android.domain.calc.HealthSeverity
 import com.milenote.android.domain.calc.dataHealth
+import com.milenote.android.domain.format.Format
 import com.milenote.android.domain.model.Ledger
 import com.milenote.android.i18n.DataLabels
 import com.milenote.android.i18n.tr
@@ -165,6 +166,7 @@ internal fun HealthPage(
                     HealthFix.DELETE_DUPLICATE -> confirmDuplicate = issue
                     HealthFix.RECOMPUTE_REMINDER,
                     HealthFix.MARK_FUEL_COUNTED,
+                    HealthFix.ADOPT_CURRENT_KM,
                     -> onFix(issue)
                     null -> Unit
                 }
@@ -273,6 +275,9 @@ private fun IssueRow(
         HealthFix.DELETE_DUPLICATE -> tr("删除多余", "Delete extra")
         HealthFix.RECOMPUTE_REMINDER -> tr("修复", "Repair")
         HealthFix.MARK_FUEL_COUNTED -> tr("计入成本", "Count it")
+        HealthFix.ADOPT_CURRENT_KM -> issue.suggestedKm?.let {
+            tr("更新为 %s", "Set to %s", Format.fmt(it))
+        } ?: tr("更新当前里程", "Update mileage")
         null -> null
     }
     Row(
