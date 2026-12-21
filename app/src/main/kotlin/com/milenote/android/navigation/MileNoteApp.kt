@@ -3,6 +3,10 @@ package com.milenote.android.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -355,6 +359,15 @@ fun MileNoteApp(vm: MileNoteViewModel) {
                     defaultValue = Today.current.year
                 },
             ),
+            // 从总览 / 年报进入年度回顾时淡入并轻微上浮；不沿用顶部其他推入页的瞬切。
+            enterTransition = {
+                fadeIn(animationSpec = tween(260)) +
+                    slideInVertically(
+                        animationSpec = tween(320),
+                        initialOffsetY = { it / 24 },
+                    )
+            },
+            popExitTransition = { fadeOut(animationSpec = tween(160)) },
         ) { entry ->
             val reviewYear = entry.arguments?.getInt("year") ?: Today.current.year
             DetailScaffold(

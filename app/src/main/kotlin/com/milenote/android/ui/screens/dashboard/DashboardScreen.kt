@@ -65,6 +65,8 @@ import com.milenote.android.domain.calc.Dates
 import com.milenote.android.ui.screens.report.AnnualReviewEntryCard
 import com.milenote.android.domain.calc.Numbers
 import com.milenote.android.domain.calc.Period
+import com.milenote.android.domain.calc.ReportKind
+import com.milenote.android.domain.calc.ReportPeriod
 import com.milenote.android.domain.calc.ReminderLevel
 import com.milenote.android.domain.calc.StatsResult
 import com.milenote.android.domain.calc.currentKm
@@ -73,6 +75,7 @@ import com.milenote.android.domain.calc.groupReminders
 import com.milenote.android.domain.calc.reminderState
 import com.milenote.android.domain.calc.serviceProgress
 import com.milenote.android.domain.calc.stats
+import com.milenote.android.domain.calc.report
 import com.milenote.android.domain.format.Format
 import com.milenote.android.domain.model.EnergyProfile
 import com.milenote.android.domain.model.Ledger
@@ -265,11 +268,11 @@ private fun DashboardContent(
     }
     val seasonalReviewYear = if (today.monthValue == 1) today.year - 1 else today.year
     val inAnnualReviewSeason = (today.monthValue == 12 && today.dayOfMonth >= 15) || today.monthValue == 1
-    val seasonalReviewRecords = remember(ledger.records, seasonalReviewYear, today) {
-        val todayIso = Dates.iso(today)
-        ledger.records.count { record ->
-            val date = Dates.parse(record.date) ?: return@count false
-            date.year == seasonalReviewYear && record.date <= todayIso
+    val seasonalReview = remember(ledger, seasonalReviewYear, today, inAnnualReviewSeason) {
+        if (inAnnualReviewSeason) {
+            report(ledger, ReportPeriod(ReportKind.YEAR, seasonalReviewYear, 1), today)
+        } else {
+            null
         }
     }
 
@@ -290,13 +293,16 @@ private fun DashboardContent(
         }
         if (
             inAnnualReviewSeason &&
-            seasonalReviewRecords >= 3 &&
+            seasonalReview != null &&
+            seasonalReview.recordCount >= 3 &&
             annualReviewDismissedYear != seasonalReviewYear
         ) {
             item(key = "annual-review-seasonal") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AnnualReviewEntryCard(
                         year = seasonalReviewYear,
+                        recordCount = seasonalReview.recordCount,
+                        distanceKm = seasonalReview.distance,
                         onClick = { onOpenAnnualReview(seasonalReviewYear) },
                     )
                     Row(

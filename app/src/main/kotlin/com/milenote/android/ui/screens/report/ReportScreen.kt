@@ -2,9 +2,13 @@ package com.milenote.android.ui.screens.report
 
 import com.milenote.android.ui.Today
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -51,12 +56,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle as ComposeTextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -306,6 +313,8 @@ private fun ReportContent(
                 item(key = "annual-review-entry") {
                     AnnualReviewEntryCard(
                         year = yearValue,
+                        recordCount = data.recordCount,
+                        distanceKm = data.distance,
                         onClick = { onOpenAnnualReview(yearValue) },
                     )
                 }
@@ -2038,56 +2047,195 @@ private fun spanText(months: Int?): String {
 }
 
 /**
- * 年报顶部的年度回顾入口。只在选中年报（且有数据）时出现；
- * 点一下进入石墨灰的七章年度回顾。入口不额外请求权限，也不改账本。
+ * 年度回顾入口：浅色页面里唯一一张石墨灰“实体铭牌”。
+ *
+ * 右侧 26 水印、底部刻度与 36dp 圆形触发钮用来平衡重心；副文案用这辆车本年的
+ * 真实里程 / 记录数，记录很少时才退回一句轻文案。整卡按下缩到 0.98 并带弹簧回弹。
  */
 @Composable
 internal fun AnnualReviewEntryCard(
     year: Int,
+    recordCount: Int,
+    distanceKm: Double?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    val shape = RoundedCornerShape(24.dp)
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.62f,
+            stiffness = 620f,
+        ),
+        label = "annualReviewCardPress",
+    )
+    val strokePx = with(LocalDensity.current) { 1.2.dp.toPx() }
+    // 水印是图形而非正文：按 dp 固定尺寸，不跟系统字体放大，也不参与卡片高度测量。
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.5f)
+    val watermarkFont = (96f / fontScale).sp
+    val watermarkLine = (100f / fontScale).sp
+    val watermarkSpacing = (-7f / fontScale).sp
+    val preview = annualEntryPreview(year, recordCount, distanceKm)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF141417), Color(0xFF1E1E23)),
+                ),
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = tr("打开年度回顾", "Open year in review"),
+                role = Role.Button,
+                onClick = onClick,
+            ),
     ) {
+        // 被卡片右缘裁掉一半的细线框年份：呼应封面页的 26 水印。
+        Box(Modifier.matchParentSize()) {
+            Text(
+                text = String.format(Locale.ROOT, "%02d", year % 100),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = 32.dp),
+                maxLines = 1,
+                style = ComposeTextStyle(
+                    fontSize = watermarkFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = watermarkSpacing,
+                    lineHeight = watermarkLine,
+                    color = Color.White.copy(alpha = 0.08f),
+                    drawStyle = Stroke(width = strokePx),
+                ),
+            )
+        }
+
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(Color(0xFFE09153), CircleShape),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = tr("%d 年度回顾", "%d year in review", year),
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 10.5.sp,
+                        letterSpacing = 1.7.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    text = tr("%d 年度回顾", "%d year in review", year),
-                    style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 1.1.sp,
+                    text = tr("把这一年，翻成一本手账", "Turn this year into a journal"),
+                    color = Color(0xFFF5F5F3),
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
+                    lineHeight = 24.sp,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = tr("把这一年，翻成一本手账", "Turn this year into a journal"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = preview,
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = tr(
-                        "序章 · 里程 · 能耗 · 账单 · 照料 · 印记",
-                        "Prologue · Mileage · Energy · Spending · Care · Imprint",
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                    lineHeight = 17.sp,
-                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    for (i in 0 until 22) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(
+                                    when {
+                                        i == 15 -> 10.dp
+                                        i % 5 == 0 -> 7.dp
+                                        else -> 4.dp
+                                    },
+                                )
+                                .background(
+                                    if (i == 15) {
+                                        Color(0xFFE09153)
+                                    } else {
+                                        Color.White.copy(alpha = if (i % 5 == 0) 0.24f else 0.13f)
+                                    },
+                                ),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Icon(
-                imageVector = MileNoteIcons.Forward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(22.dp),
+            Spacer(Modifier.width(12.dp))
+            // 视觉 36dp 的实体圆钮；整张卡片都可点，避免再加第二个焦点。
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFFF5F5F3), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MileNoteIcons.Forward,
+                        contentDescription = null,
+                        tint = Color(0xFF141417),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 副文案：优先展示这辆车本年的真实里程与记录数；记录很少时不报空数字。 */
+@Composable
+private fun annualEntryPreview(year: Int, recordCount: Int, distanceKm: Double?): String {
+    if (recordCount < 10) {
+        return tr("收录这一年的每一次出发", "Every departure of this year, kept together")
+    }
+    if (distanceKm != null && distanceKm > 0.0) {
+        return if (year == Today.current.year) {
+            tr(
+                "今年已跑 %s %s · 记下 %d 笔",
+                "Driven %s %s this year · %d entries",
+                Format.fmt(distanceKm),
+                Units.distanceUnit,
+                recordCount,
+            )
+        } else {
+            tr(
+                "%d 年跑了 %s %s · 记下 %d 笔",
+                "%d: %s %s driven · %d entries",
+                year,
+                Format.fmt(distanceKm),
+                Units.distanceUnit,
+                recordCount,
             )
         }
     }
+    return tr("今年记下 %d 笔", "%d entries this year", recordCount)
 }
