@@ -101,6 +101,8 @@ import com.milenote.android.ui.screens.maintenance.ServiceHistoryScreen
 import com.milenote.android.ui.screens.records.RecordsScreen
 import com.milenote.android.ui.screens.report.ReportScreen
 import com.milenote.android.ui.screens.report.ReportShareBackdrop
+import com.milenote.android.ui.Today
+import com.milenote.android.ui.screens.annual.AnnualReviewScreen
 import com.milenote.android.ui.screens.settings.MineScreen
 import com.milenote.android.ui.screens.settings.SettingsScreen
 
@@ -324,6 +326,9 @@ fun MileNoteApp(vm: MileNoteViewModel) {
                     shareOpen = shareOpen,
                     onDismissShare = { shareOpen = false },
                     onShareAvailableChange = { canShare = it },
+                    onOpenAnnualReview = { reviewYear ->
+                        navController.navigate(Routes.annualReviewRoute(reviewYear))
+                    },
                     // T008 ④：构成卡分类行 → 费用明细。分类 + 报告期区间写进列表筛选，
                     // 返回报告页时报告自己的周期状态由 rememberSaveable 保留，不受列表筛选影响。
                     onOpenRecords = { categories, range: DateRange ->
@@ -339,6 +344,30 @@ fun MileNoteApp(vm: MileNoteViewModel) {
                         )
                         navController.navigate(Routes.RECORDS)
                     },
+                )
+            }
+        }
+        composable(
+            route = Routes.ANNUAL_REVIEW,
+            arguments = listOf(
+                navArgument("year") {
+                    type = NavType.IntType
+                    defaultValue = Today.current.year
+                },
+            ),
+        ) { entry ->
+            val reviewYear = entry.arguments?.getInt("year") ?: Today.current.year
+            DetailScaffold(
+                title = tr("年度回顾", "Year in review"),
+                snackbarHostState = snackbarHostState,
+                onBack = { navController.popBackStack() },
+                topBarVisible = false,
+                darkSurface = true,
+            ) {
+                AnnualReviewScreen(
+                    vm = vm,
+                    year = reviewYear,
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
@@ -835,7 +864,13 @@ private fun HomeTabs(
     ) { page ->
         holder.SaveableStateProvider(tabs[page].route) {
             when (page) {
-                0 -> DashboardScreen(vm = vm, onNavigate = onNavigate)
+                0 -> DashboardScreen(
+                    vm = vm,
+                    onNavigate = onNavigate,
+                    onOpenAnnualReview = { reviewYear ->
+                        onNavigate(Routes.annualReviewRoute(reviewYear))
+                    },
+                )
                 1 -> FuelScreen(vm = vm, onNavigate = onNavigate)
                 2 -> MaintenanceScreen(vm = vm, onNavigate = onNavigate)
                 3 -> MineScreen(

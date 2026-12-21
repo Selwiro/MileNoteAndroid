@@ -62,6 +62,7 @@ import com.milenote.android.R
 import com.milenote.android.domain.calc.Companion
 import com.milenote.android.domain.calc.DateRange
 import com.milenote.android.domain.calc.Dates
+import com.milenote.android.ui.screens.report.AnnualReviewEntryCard
 import com.milenote.android.domain.calc.Numbers
 import com.milenote.android.domain.calc.Period
 import com.milenote.android.domain.calc.ReminderLevel
@@ -139,6 +140,7 @@ private val HeroCarArtWidth = 170.dp
 fun DashboardScreen(
     vm: MileNoteViewModel,
     onNavigate: (String) -> Unit,
+    onOpenAnnualReview: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -202,6 +204,9 @@ fun DashboardScreen(
         reminderDismissed = reminderDismissed,
         onDismissReminder = { reminderDismissed = true },
         onOpenSetup = { showSetupWizard = true },
+        onOpenAnnualReview = onOpenAnnualReview,
+        annualReviewDismissedYear = settings.annualReviewDismissedYear,
+        onDismissAnnualReview = vm::dismissAnnualReview,
         modifier = modifier,
     )
 
@@ -237,6 +242,9 @@ private fun DashboardContent(
     reminderDismissed: Boolean,
     onDismissReminder: () -> Unit,
     onOpenSetup: () -> Unit,
+    onOpenAnnualReview: (Int) -> Unit,
+    annualReviewDismissedYear: Int?,
+    onDismissAnnualReview: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val today = Today.current
@@ -255,6 +263,15 @@ private fun DashboardContent(
     val nearReminders = remember(ledger.reminders, today) {
         groupReminders(ledger.reminders, today).near.take(3)
     }
+    val seasonalReviewYear = if (today.monthValue == 1) today.year - 1 else today.year
+    val inAnnualReviewSeason = (today.monthValue == 12 && today.dayOfMonth >= 15) || today.monthValue == 1
+    val seasonalReviewRecords = remember(ledger.records, seasonalReviewYear, today) {
+        val todayIso = Dates.iso(today)
+        ledger.records.count { record ->
+            val date = Dates.parse(record.date) ?: return@count false
+            date.year == seasonalReviewYear && record.date <= todayIso
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -269,6 +286,31 @@ private fun DashboardContent(
         if (state.demo) {
             item(key = "demo-banner") {
                 DemoBanner(onExitDemo = onExitDemo)
+            }
+        }
+        if (
+            inAnnualReviewSeason &&
+            seasonalReviewRecords >= 3 &&
+            annualReviewDismissedYear != seasonalReviewYear
+        ) {
+            item(key = "annual-review-seasonal") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AnnualReviewEntryCard(
+                        year = seasonalReviewYear,
+                        onClick = { onOpenAnnualReview(seasonalReviewYear) },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { onDismissAnnualReview(seasonalReviewYear) }) {
+                            Text(
+                                text = tr("收起本期入口", "Hide this year's entry"),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
             }
         }
         state.loadError?.let { loadError ->

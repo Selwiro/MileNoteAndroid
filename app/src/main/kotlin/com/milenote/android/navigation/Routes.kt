@@ -26,6 +26,12 @@ object Routes {
     /** 用车报告（从「我的 → 数据与同步」推入；页内再分月报 / 年报 / 累计）。 */
     const val REPORT = "report"
 
+    /** 年度回顾（从用车报告的年报入口 / 总览的季节入口推入）；year 指定回顾哪一年。 */
+    const val ANNUAL_REVIEW = "annual-review?year={year}"
+
+    /** 生成某年的年度回顾路由。 */
+    fun annualReviewRoute(year: Int): String = "annual-review?year=$year"
+
     // —— 设置子页（从「我的」菜单推入；page 为 SettingsPage 的小写 key） ——
     const val SETTINGS_PAGE = "settings-page"
     const val SETTINGS_PAGE_PATTERN = "settings-page?page={page}"

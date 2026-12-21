@@ -1457,6 +1457,11 @@ class MileNoteViewModel(
         viewModelScope.launch { settingsRepository.setVolumeUnit(unit) }
     }
 
+    /** 总览页年度回顾季节入口：记住用户收起的年份（下一个年度重新出现）。 */
+    fun dismissAnnualReview(year: Int) {
+        viewModelScope.launch { settingsRepository.setAnnualReviewDismissedYear(year) }
+    }
+
 
     // ---------- 保养 ----------
 

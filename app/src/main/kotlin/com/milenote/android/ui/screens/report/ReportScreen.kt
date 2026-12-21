@@ -124,6 +124,7 @@ private const val ReportCategoryRows = 4
  * @param onDismissShare 关闭分享浮层
  * @param onShareAvailableChange 本期是否有数据可分享（无数据时顶栏按钮不出现）
  * @param onOpenRecords 构成卡分类行 → 费用明细（T008 ④）：带上该行分类与报告期区间
+ * @param onOpenAnnualReview 年报顶部的年度回顾入口：传入要回顾的年份
  */
 @Composable
 fun ReportScreen(
@@ -132,6 +133,7 @@ fun ReportScreen(
     onDismissShare: () -> Unit,
     onShareAvailableChange: (Boolean) -> Unit,
     onOpenRecords: (categories: Set<String>, range: DateRange) -> Unit,
+    onOpenAnnualReview: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -156,6 +158,7 @@ fun ReportScreen(
         onDismissShare = onDismissShare,
         onShareAvailableChange = onShareAvailableChange,
         onOpenRecords = onOpenRecords,
+        onOpenAnnualReview = onOpenAnnualReview,
         modifier = modifier,
     )
 }
@@ -170,6 +173,7 @@ private fun ReportContent(
     onDismissShare: () -> Unit,
     onShareAvailableChange: (Boolean) -> Unit,
     onOpenRecords: (categories: Set<String>, range: DateRange) -> Unit,
+    onOpenAnnualReview: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val today = Today.current
@@ -297,6 +301,14 @@ private fun ReportContent(
                     onNext = ::goNext,
                     onPick = { pickerOpen = true },
                 )
+            }
+            if (kind == ReportKind.YEAR && data.hasData) {
+                item(key = "annual-review-entry") {
+                    AnnualReviewEntryCard(
+                        year = yearValue,
+                        onClick = { onOpenAnnualReview(yearValue) },
+                    )
+                }
             }
             if (!data.hasData) {
                 item(key = "empty") {
@@ -2022,5 +2034,60 @@ private fun spanText(months: Int?): String {
         years == 0 -> tr("%d 个月", "%d mo", rest)
         rest == 0 -> tr("%d 年", "%d y", years)
         else -> tr("%d 年 %d 个月", "%d y %d mo", years, rest)
+    }
+}
+
+/**
+ * 年报顶部的年度回顾入口。只在选中年报（且有数据）时出现；
+ * 点一下进入石墨灰的七章年度回顾。入口不额外请求权限，也不改账本。
+ */
+@Composable
+internal fun AnnualReviewEntryCard(
+    year: Int,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = tr("%d 年度回顾", "%d year in review", year),
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.1.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = tr("把这一年，翻成一本手账", "Turn this year into a journal"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = tr(
+                        "序章 · 里程 · 能耗 · 账单 · 照料 · 印记",
+                        "Prologue · Mileage · Energy · Spending · Care · Imprint",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                    lineHeight = 17.sp,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Icon(
+                imageVector = MileNoteIcons.Forward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }

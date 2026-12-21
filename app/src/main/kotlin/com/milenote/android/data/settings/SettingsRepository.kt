@@ -26,6 +26,7 @@ class SettingsRepository(private val context: Context) {
         val backupFolderUri = stringPreferencesKey("backup_folder_uri")
         val backupFolderSubdir = stringPreferencesKey("backup_folder_subdir")
         val backupKeepCount = intPreferencesKey("backup_keep_count")
+        val annualReviewDismissedYear = intPreferencesKey("annual_review_dismissed_year")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -49,6 +50,7 @@ class SettingsRepository(private val context: Context) {
             backupFolderSubdir = prefs[Keys.backupFolderSubdir],
             backupKeepCount = prefs[Keys.backupKeepCount]
                 ?: com.milenote.android.domain.backup.BACKUP_FILE_KEEP_DEFAULT,
+            annualReviewDismissedYear = prefs[Keys.annualReviewDismissedYear],
         )
     }
 
@@ -92,6 +94,10 @@ class SettingsRepository(private val context: Context) {
     /** 固定目录备份：保留份数（至少 1）。 */
     suspend fun setBackupKeepCount(count: Int) =
         edit { it[Keys.backupKeepCount] = count.coerceAtLeast(1) }
+
+    /** 总览页年度回顾季节入口：记住用户收起的回顾年份。 */
+    suspend fun setAnnualReviewDismissedYear(year: Int) =
+        edit { it[Keys.annualReviewDismissedYear] = year }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.settingsDataStore.edit { prefs -> block(prefs) }

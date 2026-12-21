@@ -38,4 +38,10 @@ data class AppSettings(
     val backupFolderSubdir: String? = null,
     /** 固定目录备份保留份数（默认 7；只清理本应用命名规则的文件）。 */
     val backupKeepCount: Int = com.milenote.android.domain.backup.BACKUP_FILE_KEEP_DEFAULT,
+    /**
+     * 总览页的年度回顾季节入口：用户手动收起的年份。
+     *
+     * 只存本机设置（不进账本、不参与同步）；下一个回顾年度会重新出现。
+     */
+    val annualReviewDismissedYear: Int? = null,
 )
