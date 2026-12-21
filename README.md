@@ -509,10 +509,11 @@ type(范围): 摘要
 
 | 来源 | 许可证/性质 | 用途 |
 |---|---|---|
-| [fanzbus/oil-price](https://github.com/fanzbus/oil-price) | MIT | 31 省油价、10 个非统一价省 124 城城市级价格、调价方向预测（公开静态 JSON） |
-| [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | 省级油价 + 调价方向的备用数据集 |
+| [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | 主数据集：省级油价 + 调价方向（公开静态 JSON） |
 | [ZhangHowie/oilpulse-cn](https://github.com/ZhangHowie/oilpulse-cn) | MIT | 省级油价快照的备用数据集 |
-| [jsDelivr](https://www.jsdelivr.com/) | CDN 服务 | 分发上述公开静态 JSON（请求不携带任何参数） |
+| [immoke/china-oil-ics](https://github.com/immoke/china-oil-ics) | 公开日历数据 | 调价窗口日历（按国务院官方调休表推算），只用来显示「下次调价」日期 |
+| ~~[fanzbus/oil-price](https://github.com/fanzbus/oil-price)~~ | MIT（已停用） | 原城市级价格与预测方向来源；2026-12-21 实测仓库与账号均 404，已移出默认优先序列 |
+| [jsDelivr](https://www.jsdelivr.com/) | CDN 服务 | 分发上述公开静态数据（请求不携带任何参数） |
 | vvhan / oioweb / tenapi 公共接口 | 免费公开接口（条款以各站为准） | 油价兜底查询（仅发送省份名） |
 | 各数据集的上游公开油价站点（如汽油价格网、东方财富等） | 公开数据 | 数据集的价格来源；应用只读取价格数字与调价方向 |
 | [国家发展改革委](https://www.ndrc.gov.cn/) 成品油定价机制与调价公告 | 官方公开信息 | 调价窗口与涨跌规则的参考（最终以官方公告为准） |

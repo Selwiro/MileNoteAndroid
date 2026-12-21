@@ -199,6 +199,7 @@ class FuelPriceParsingTest {
     fun `parses oil-price dataset prices and downward trend`() {
         val body = """
             {
+              "meta": {"updated_at": "2026-11-13T04:00:00+08:00", "date_to": "2026-11-13"},
               "next": {"date":"2026-11-13","direction":"预计下调","reason":"本轮原油均价低于上一轮"},
               "provinces_data": {
                 "北京": {
@@ -216,8 +217,9 @@ class FuelPriceParsingTest {
         assertEquals(10.96, info.price98!!, 1e-9)
         assertEquals(8.65, info.price0!!, 1e-9)
         assertEquals("下调", info.trend)
-        // next.date 是生效日（11-13 00:00 生效）→ 公告口径「11 月 12 日 24 时」
-        assertEquals("11 月 12 日 24 时", info.nextAdjustmentText)
+        assertEquals("2026-11-13", info.dataDate)
+        // 上游的 next.date 是估算的调价窗口，不再当「下次调价」展示；日期由窗口日历补。
+        assertNull(info.nextAdjustmentText)
     }
 
     @Test
@@ -364,7 +366,7 @@ class FuelPriceParsingTest {
     fun `oil-price dataset covering the latest adjustment is fresh`() {
         val body = """
             {
-              "meta": {"date_to": "2026-11-13"},
+              "meta": {"updated_at": "2026-11-13T04:00:00+08:00", "date_to": "2026-11-13"},
               "next": {"date": "2026-11-27", "direction": "可能搁浅", "last_adjust": "2026-11-13"},
               "provinces_data": {"北京": {"92": [8.89, 8.37], "95": [9.46, 8.91]}}
             }
@@ -375,37 +377,111 @@ class FuelPriceParsingTest {
         assertFalse(info.dataStale)
         assertEquals(8.37, info.price92!!, 1e-9)
         assertEquals("搁浅", info.trend)
-        // 2026-11-27 生效 = 11 月 26 日 24 时（2026 年第 23 轮窗口，与官方调价日历一致）
-        assertEquals("11 月 26 日 24 时", info.nextAdjustmentText)
+        assertNull(info.nextAdjustmentText)
     }
 
     @Test
-    fun `next adjustment date is read from the oil price json`() {
-        // 真实文件末尾形态（`next` 对象在 500 KB 文件的最后；传入尾部片段也要能解析）
-        val text = """..."elapsed_days":2},"next":{"date":"2026-11-27","days_left":12,"direction":"可能搁浅","last_adjust":"2026-11-13","disclaimer":"……"}}"""
+    fun `oil-price freshness follows meta updated_at not the last adjustment date`() {
+        // 2026-12-21 线上实况：price 序列停在 11-27（最近一次落价），文件今天还在刷新（updated_at），
+        // next.last_adjust 也是 11-27。旧代码拿 date_to 当数据日期 → 误判停更并跳过主源，
+        // 油价卡因此把「预计下调」丢成「预计待公布」。
+        val body = """
+            {
+              "meta": {"updated_at": "2026-12-21T04:13:01.374189+08:00", "date_to": "2026-11-27"},
+              "next": {"date": "2026-12-22", "direction": "预计下调", "last_adjust": "2026-11-27"},
+              "provinces_data": {"北京": {"92": [8.37, 8.02], "95": [8.91, 8.54]}}
+            }
+        """.trimIndent()
+        val info = FuelPriceRepository.parseOilPriceJson(
+            "北京", "北京", body, LocalDate.parse("2026-12-21"),
+        )!!
+        assertFalse(info.dataStale)
+        assertEquals("2026-12-21", info.dataDate)
+        assertEquals("下调", info.trend)
+        assertEquals(8.02, info.price92!!, 1e-9)
+        // 上游猜的 12-22 不再当真：日期交给窗口日历（见下面 parseNextWindowFromIcs 的测试）。
+        assertNull(info.nextAdjustmentText)
+    }
+
+    @Test
+    fun `oil-price is stale when updated_at itself is old`() {
+        val body = """
+            {
+              "meta": {"updated_at": "2026-12-18T04:00:00+08:00", "date_to": "2026-11-27"},
+              "next": {"direction": "预计下调", "last_adjust": "2026-11-27"},
+              "provinces_data": {"北京": {"92": [8.02]}}
+            }
+        """.trimIndent()
+        val info = FuelPriceRepository.parseOilPriceJson(
+            "北京", "北京", body, LocalDate.parse("2026-12-21"),
+        )!!
+        assertTrue(info.dataStale)
+        assertNull(info.trend)
+    }
+
+    @Test
+    fun `unrecognised direction is unknown instead of being reported as unchanged`() {
+        assertNull(FuelPriceRepository.trendFromDirection("未知"))
+        assertNull(FuelPriceRepository.trendFromDirection("待公布"))
+        assertEquals("搁浅", FuelPriceRepository.trendFromDirection("可能搁浅"))
+    }
+
+    /** 调价窗口日历（ICS）：每个窗口两条 VEVENT，DESCRIPTION 会折行。 */
+    private val windowCalendar = """
+        BEGIN:VCALENDAR
+        BEGIN:VEVENT
+        DTSTART;TZID=Asia/Shanghai:20261224T090000
+        SUMMARY:明天0时油价调整
+        DESCRIPTION:调价窗口 2026-12-24 24:00（北京时间）。实际结果
+         以国家发展改革委公告为准。
+        END:VEVENT
+        BEGIN:VEVENT
+        DTSTART;TZID=Asia/Shanghai:20261225T090000
+        DESCRIPTION:调价窗口 2026-12-24 24:00（北京时间）。实际结果
+         以国家发展改革委公告为准。
+        END:VEVENT
+        BEGIN:VEVENT
+        DESCRIPTION:调价窗口 2027-01-08 24:00（北京时间）。
+        END:VEVENT
+        BEGIN:VEVENT
+        DESCRIPTION:调价窗口 2027-01-22 24:00（北京时间）。
+        END:VEVENT
+        END:VCALENDAR
+    """.trimIndent()
+
+    @Test
+    fun `next adjustment window comes from the official-holiday calendar`() {
         assertEquals(
-            "11 月 26 日 24 时",
-            FuelPriceRepository.parseNextAdjustmentDate(text, LocalDate.parse("2026-11-15")),
+            "12 月 24 日 24 时",
+            FuelPriceRepository.parseNextWindowFromIcs(windowCalendar, LocalDate.parse("2026-12-21")),
         )
+        // 窗口当天仍算「下次」（今晚 24 时）；次日开始看下一轮。
+        assertEquals(
+            "12 月 24 日 24 时",
+            FuelPriceRepository.parseNextWindowFromIcs(windowCalendar, LocalDate.parse("2026-12-24")),
+        )
+        assertEquals(
+            "1 月 8 日 24 时",
+            FuelPriceRepository.parseNextWindowFromIcs(windowCalendar, LocalDate.parse("2026-12-25")),
+        )
+        // 折行（续行以空格开头）已被接回，才能匹配到整段 DESCRIPTION。
+        assertTrue(windowCalendar.contains("结果\n 以国家"))
     }
 
     @Test
-    fun `json without a usable next date yields nothing`() {
-        val today = LocalDate.parse("2026-11-15")
-        // 没有 next / 没有 date 字段（截断的尾部同样适用）
-        assertNull(FuelPriceRepository.parseNextAdjustmentDate("""..."next":{"days_left":12}}""", today))
-        assertNull(FuelPriceRepository.parseNextAdjustmentDate("""...{"provinces_data":{}}""", today))
-        assertNull(FuelPriceRepository.parseNextAdjustmentDate("", today))
-        // 上一轮窗口（已生效）与远期脏值都不展示
+    fun `window calendar rejects missing, garbage, exhausted and far-future calendars`() {
+        val today = LocalDate.parse("2026-12-21")
+        assertNull(FuelPriceRepository.parseNextWindowFromIcs(null, today))
+        assertNull(FuelPriceRepository.parseNextWindowFromIcs("", today))
+        assertNull(FuelPriceRepository.parseNextWindowFromIcs("<html>502</html>", today))
+        assertNull(FuelPriceRepository.parseNextWindowFromIcs("BEGIN:VCALENDAR\nEND:VCALENDAR", today))
+        // 只有一个已经过去的窗口：不能当成下一次。
         assertNull(
-            FuelPriceRepository.parseNextAdjustmentDate(
-                """"next":{"date":"2026-11-13","days_left":0}""", today,
-            ),
+            FuelPriceRepository.parseNextWindowFromIcs("DESCRIPTION:调价窗口 2026-12-10 24:00", today),
         )
+        // 太远的脏值不展示（与 nextAdjustmentLabel 的 31 天窗口一致）。
         assertNull(
-            FuelPriceRepository.parseNextAdjustmentDate(
-                """"next":{"date":"2027-06-01","days_left":200}""", today,
-            ),
+            FuelPriceRepository.parseNextWindowFromIcs("DESCRIPTION:调价窗口 2027-03-01 24:00", today),
         )
     }
 
@@ -569,6 +645,15 @@ class FuelPriceParsingTest {
     }
 
     // ---------------- 多源回退顺序 ----------------
+
+    @Test
+    fun `default sources use the live static datasets first and the retired fanzbus last`() {
+        // fanzbus 账号 2026-12-21 起 404；不能再挡在 oil-price 前面白等一次请求。
+        assertEquals(
+            listOf("oil-price-json", "oilpulse-json", "vvhan-json", "oioweb-json", "tenapi-json", "fanzbus-json"),
+            FuelPriceRepository.defaultSources().map { it.id },
+        )
+    }
 
     @Test
     fun `repository falls back to next source when one fails`() = runBlocking {

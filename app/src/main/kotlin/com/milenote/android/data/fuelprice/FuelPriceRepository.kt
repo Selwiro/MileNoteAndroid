@@ -184,9 +184,14 @@ interface FuelPriceSource {
  *    上游 GitHub Actions 每天发布静态 JSON，经 jsDelivr 读取；全部 HTTPS）；
  * 2. `oilpulse-json`：另一份每日快照（31 省价格，无调价方向，作价格兜底）；
  * 3. `vvhan-json` / `oioweb-json` / `tenapi-json`：免费 HTTPS 公共 API（格式各异，用通用 JSON 解析）；
- * 4. 参考价由 [referenceInfo] 提供（只有无本地缓存且全部失败时才会用到）。
+ * 4. `fanzbus-json`：城市级差价 + 预测方向；2026-12-21 实测仓库与账号均 404，退到末尾，
+ *    只作为「有同 schema 镜像 / 以后恢复」的兜底，正常不会被请求；
+ * 5. 参考价由 [referenceInfo] 提供（只有无本地缓存且全部失败时才会用到）。
  *
  * 不再抓 qiyoujiage.com：该站只有 HTTP（release 默认禁明文），且调价方向曾明显滞后/错误。
+ *
+ * 「下次调价」日期不取 oil-price 的 `next.date`（上游按历史间隔中位数估算的窗口），
+ * 而取按国务院节假日调休表推算的调价窗口日历，见 [OIL_WINDOW_CALENDAR_URLS]。
  *
  * 缓存与刷新周期不在这里：见 [FuelPriceCache]（同一天内只自动刷新一次，手动刷新不受限）。
  */
@@ -220,57 +225,17 @@ class FuelPriceRepository(
     }
 
     /**
-     * 补齐主源缺失的字段。
+     * 补齐主源缺失的「下次调价」。
      *
-     * 两个兜底源各有缺口：
-     * - fanzbus 的「下次调价」经常是 JSON null，但 oil-price 数据集的 `next.date` 有日期；
-     * - oilpulse 只有价格、完全没有方向，而 fanzbus 的 `forecast.json` 有「预计下调/上调」。
-     *
-     * 所以日期缺失查一次 oil-price、方向缺失查一次 forecast（都在「今天」的进程内缓存），
-     * 同一天切城市 / 换车不会重复请求。源自报过期（[FuelPriceInfo.dataStale]）时不补方向：
-     * 那时的预测属于上一轮调价，补上去反而误导。
+     * 不再用 oil-price 的 `next.date`：那是上游按最近几次调价间隔中位数估算的窗口
+     * （`max(上次调价 + 中位间隔, 明天)` 兜底），遇到搁浅轮次（不落价、不进 dates）会一路滚成
+     * 「明天」。2026-12-21 就把它显示成「12 月 21 日 24 时」，而官方窗口是 12 月 24 日 24 时。
+     * 现在只认按国务院节假日调休表逐 10 个工作日推算的调价窗口日历
+     * （[OIL_WINDOW_CALENDAR_URLS]）；拿不到就留给界面显示「时间待公布」，宁缺勿错。
      */
     private fun complete(info: FuelPriceInfo): FuelPriceInfo = info.copy(
         nextAdjustmentText = info.nextAdjustmentText ?: nextAdjustmentFromCalendar(),
-        trend = info.trend ?: trendFromForecast().takeIf { !info.dataStale },
     )
-
-    /** 调价方向兜底（fanzbus `forecast.json`）的进程内日缓存。 */
-    @Volatile
-    private var trendCache: Pair<LocalDate, String?>? = null
-
-    private fun trendFromForecast(): String? {
-        val today = LocalDate.now(SHANGHAI)
-        trendCache?.takeIf { it.first == today }?.let { return it.second }
-        val label = runCatching {
-            val request = Request.Builder()
-                .url(FORECAST_URL)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/json")
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                parseForecastDirection(response.body?.string())
-            }
-        }.getOrNull()
-        if (label != null) trendCache = today to label
-        return label
-    }
-
-    /** 把 `forecast.json` 的 `direction` 归一成界面的「下调 / 上调 / 搁浅」；解析不出返回 null。 */
-    internal fun parseForecastDirection(body: String?): String? {
-        if (body.isNullOrBlank()) return null
-        val direction = runCatching {
-            val element = (Json.parseToJsonElement(body) as? JsonObject)?.get("direction")
-            (element as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        return when {
-            direction.contains("下") -> "下调"
-            direction.contains("上") -> "上调"
-            direction.contains("搁浅") || direction.contains("不调") -> "搁浅"
-            else -> null
-        }
-    }
 
     /** 进程内缓存（按上海时区的「今天」）：日期只在调价窗口那一天变，同一天不必反复取。 */
     @Volatile
@@ -286,24 +251,28 @@ class FuelPriceRepository(
     }
 
     /**
-     * 取 oil-price 数据集的 `next.date`（含生效日换算）。
+     * 取调价窗口日历里的「下一次」日期。
      *
-     * 为什么整包下载：`next` 对象在 500 KB 文件的最后，本想只取尾部几 KB，
-     * 但实测 jsDelivr 对带 Range 的请求返回的是**压缩流的末尾片段**（解码后仍是乱码），
-     * 解析不出字段。这里退化为整包 GET（OkHttp 自带 gzip 解压），而且只在「主源没给日期」
-     * 时才会走到、同一天进程内只请求一次，缓存命中后整车页面都不再下载。
+     * 日历由 [OIL_WINDOW_CALENDAR_URLS] 的公开项目按官方调休表生成（从 2026-11-26 的窗口起
+     * 每 10 个工作日一轮，搁浅轮次也保留）。同一份文件两个 CDN，都在「今天」的进程内缓存；
+     * 失败（离线 / 超时）不写缓存，下次进页面还能再试。
      */
     private fun fetchNextAdjustmentBody(today: LocalDate): String? {
-        val request = Request.Builder()
-            .url(OIL_PRICE_PRICES_URL)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept", "application/json")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val body = response.body?.string() ?: return null
-            return parseNextAdjustmentDate(body, today)
+        for (url in OIL_WINDOW_CALENDAR_URLS) {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "text/calendar,*/*;q=0.8")
+                .build()
+            val label = runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    parseNextWindowFromIcs(response.body?.string(), today)
+                }
+            }.getOrNull()
+            if (label != null) return label
         }
+        return null
     }
 
     /**
@@ -598,18 +567,59 @@ class FuelPriceRepository(
             "https://cdn.jsdelivr.net/gh/wangzhaolong616-byte/oil-price@main/docs/prices.json"
 
         /**
-         * 从 `prices.json` 文本里取出 `next.date` 并换算成「公告日 24 时」。
+         * 调价窗口日历（ICS）的公开地址。
          *
-         * 文件末尾形如 `..."next":{"date":"2026-11-27","days_left":12,...}}`；
-         * `next` 对象里没有嵌套对象，所以用窄正则取这一个字段即可（传入尾部片段也能工作）。
+         * 该日历按国务院官方节假日调休表、从 2026-11-26 这一轮窗口起每 10 个工作日推一轮，
+         * **搁浅轮次也保留**（oil-price 的 dates 只记落了价的轮次，所以它算不出下一次）。
+         * 两个 CDN 互为兜底。
          */
-        internal fun parseNextAdjustmentDate(text: String, today: LocalDate): String? {
-            val iso = Regex("\"next\"\\s*:\\s*\\{[^}]*?\"date\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"")
-                .find(text)
-                ?.groupValues
-                ?.getOrNull(1)
+        internal val OIL_WINDOW_CALENDAR_URLS: List<String> = listOf(
+            "https://cdn.jsdelivr.net/gh/immoke/china-oil-ics@main/china-oil.ics",
+            "https://raw.githubusercontent.com/immoke/china-oil-ics/main/china-oil.ics",
+        )
+
+        /**
+         * 从 ICS 里取今天起最近的一次调价窗口，转成油价卡的公告口径文案（如「12 月 24 日 24 时」）。
+         *
+         * 每个窗口有两条 VEVENT（窗口日 09:00「明天0时」+ 次日 09:00「今日0时」），
+         * DESCRIPTION 里的 `调价窗口 YYYY-MM-DD 24:00` 才是窗口本身，直接取它并去重。
+         * ICS 会折行（续行以空格开头）——先把折行接回再匹配。
+         * 日历只覆盖到官方调休表发布到的年份；找不到未来窗口（过期日历 / 垃圾响应）返回 null，
+         * 界面显示「时间待公布」，不拿别处的估算日期充数。
+         */
+        internal fun parseNextWindowFromIcs(ics: String?, today: LocalDate): String? {
+            if (ics.isNullOrBlank()) return null
+            val unfolded = ics.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "")
+            val window = Regex("调价窗口\\s*(\\d{4})-(\\d{1,2})-(\\d{1,2})\\s*24:00")
+                .findAll(unfolded)
+                .mapNotNull { match ->
+                    runCatching {
+                        LocalDate.of(
+                            match.groupValues[1].toInt(),
+                            match.groupValues[2].toInt(),
+                            match.groupValues[3].toInt(),
+                        )
+                    }.getOrNull()
+                }
+                .distinct()
+                .sorted()
+                .firstOrNull { !it.isBefore(today) }
                 ?: return null
-            return effectiveAdjustmentLabel(parseIsoDate(iso), today)
+            // 复用「窗口当天 24 时」的展示口径与 31 天窗口校验。
+            return nextAdjustmentLabel(window.monthValue, window.dayOfMonth, today)
+        }
+
+        /** 把上游的调价方向文案归一成「下调 / 上调 / 搁浅」；认不出（如「未知」「待公布」）返回 null。 */
+        internal fun trendFromDirection(direction: String?): String? {
+            if (direction.isNullOrBlank()) return null
+            return when {
+                direction.contains("下") -> "下调"
+                direction.contains("上") -> "上调"
+                direction.contains("搁浅") || direction.contains("不调") ||
+                    direction.contains("不作调整") ||
+                    direction.contains("维持") || direction.contains("持稳") -> "搁浅"
+                else -> null
+            }
         }
 
         /**
@@ -640,13 +650,15 @@ class FuelPriceRepository(
             .readTimeout(8, TimeUnit.SECONDS)
             .build()
 
-        /** 默认回退顺序：两个每日更新的静态 JSON 数据集 → 三个免费 HTTPS JSON API。 */
+        /**
+         * 默认回退顺序：两个每日更新的静态 JSON 数据集 → 三个免费 HTTPS JSON API
+         * → fanzbus（2026-12-21 起 404，只留作同 schema 镜像 / 恢复后的兜底）。
+         */
         fun defaultSources(
             client: OkHttpClient = defaultClient(),
             citySnapshot: CityPriceSnapshot = CityPriceSnapshot(),
         ): List<FuelPriceSource> {
             return listOf(
-                FanzbusJsonSource(client, citySnapshot),
                 OilPriceJsonSource(client),
                 OilPulseJsonSource(client),
                 JsonApiSource(client, "vvhan-json") { province ->
@@ -658,6 +670,7 @@ class FuelPriceRepository(
                 JsonApiSource(client, "tenapi-json") { province ->
                     "https://tenapi.cn/v2/oilprice?province=${urlEncode(province)}"
                 },
+                FanzbusJsonSource(client, citySnapshot),
             )
         }
 
@@ -732,12 +745,7 @@ class FuelPriceRepository(
 
             val forecastRoot = runCatching { Json.parseToJsonElement(forecastBody.orEmpty()) as? JsonObject }.getOrNull()
             val direction = forecastRoot?.get("direction").textOrNull()
-            val trend = when {
-                direction == null -> null
-                direction.contains("下") -> "下调"
-                direction.contains("上") -> "上调"
-                else -> "搁浅"
-            }
+            val trend = trendFromDirection(direction)
             // 数据年龄：上游文件自己写的抓取时间（不是 App 的抓取时间）。
             val dataDate = parseIsoDate(pricesRoot.text("fetched_at"))
             val stale = isStaleFuelData(
@@ -818,31 +826,29 @@ class FuelPriceRepository(
             val next = root["next"] as? JsonObject
             // JSON null 也是 JsonPrimitive，直接取 content 会得到字符串 "null" → 被误判成「搁浅」。
             val direction = next?.get("direction").textOrNull()
-            val trend = when {
-                direction == null -> null
-                direction.contains("下") -> "下调"
-                direction.contains("上") -> "上调"
-                else -> "搁浅"
-            }
-            // `meta.date_to` = 这份数据更新到哪一天；`next.last_adjust` = 最近一次调价生效日。
-            // 数据早于最近一次调价 → 价格还是调价前的；数据日期太旧 → 上游停更。
-            val dataDate = parseIsoDate((root["meta"] as? JsonObject)?.text("date_to"))
+            val trend = trendFromDirection(direction)
+            // `meta.updated_at` 是这份文件的刷新时间（每天多次）；`meta.date_to` 只是价格序列
+            // 最后一个调价生效日（可能好几周前，例如 2026-11-27）。旧代码把 date_to 当「数据日期」
+            // 判新鲜度，调价后两天就把每天还在更新的 oil-price 误判成停更并跳过——这正是
+            // 「预计下调」变回「预计待公布」的原因。只有 updated_at 缺失时才退回用 date_to。
+            val meta = root["meta"] as? JsonObject
+            val priceDate = parseIsoDate(meta?.text("date_to"))
+            val updatedDate = parseIsoDate(meta?.text("updated_at"))
+            val dataDate = updatedDate ?: priceDate
+            // 价格序列早于最近一次调价 → 价格还是调价前的；刷新时间太旧 → 上游停更。
             val lastAdjust = parseIsoDate(next?.text("last_adjust"))
             val stale = isStaleByAge(dataDate, today) ||
-                (dataDate != null && lastAdjust != null && dataDate.isBefore(lastAdjust))
-            val adjustment = if (stale) {
-                null
-            } else {
-                // `next.date` 是**生效日**（如 2026-11-27 00:00 生效 = 11 月 26 日 24 时）。
-                effectiveAdjustmentLabel(parseIsoDate(next?.text("date")), today)
-            }
+                (priceDate != null && lastAdjust != null && priceDate.isBefore(lastAdjust))
             return FuelPriceInfo(
                 regionName = regionName,
                 price92 = price92,
                 price95 = price95,
                 price98 = price98,
                 price0 = price0,
-                nextAdjustmentText = adjustment,
+                // 不读 `next.date`：上游按历史间隔中位数猜窗口，搁浅后会滚成「明天」，
+                // 2026-12-21 实测猜的是 12-22（显示成 12 月 21 日 24 时），真实窗口是 12-24。
+                // 日期统一由 complete() 用调价窗口日历补。
+                nextAdjustmentText = null,
                 trend = if (stale) null else trend,
                 forecast = next?.text("reason"),
                 dataDate = dataDate?.toString(),

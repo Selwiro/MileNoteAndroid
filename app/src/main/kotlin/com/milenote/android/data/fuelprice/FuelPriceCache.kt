@@ -57,8 +57,11 @@ class FuelPriceCache(context: Context) {
          *   「时间待公布 / 11 月 27 日」一并作废。
          * - 8（2026-11-15）：7 的补充查询用 Range 取尾部（CDN 返回压缩片段解析不出）已改整包，
          *   7 版留下过「时间待公布」的缓存，再作废一次。
+         * - 9（2026-12-21）：调价日期改由调价窗口日历给出（不再用 oil-price 的 next.date 估算），
+         *   oil-price 新鲜度改看 meta.updated_at；把旧缓存里的「12 月 21 日 24 时 / 预计待公布」
+         *   作废重抓。
          */
-        const val CACHE_VERSION = 8
+        const val CACHE_VERSION = 9
 
         private val json = Json { ignoreUnknownKeys = true }
 

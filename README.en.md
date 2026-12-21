@@ -506,10 +506,11 @@ The seven-segment display decoder for fuel-pump screens is our own geometric imp
 
 | Source | License / nature | Purpose |
 |---|---|---|
-| [fanzbus/oil-price](https://github.com/fanzbus/oil-price) | MIT | Province prices, city-level prices for 124 cities in 10 non-uniform provinces, adjustment forecast (public static JSON) |
-| [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | Fallback dataset: province prices + adjustment direction |
+| [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | Primary dataset: province prices + adjustment direction (public static JSON) |
 | [ZhangHowie/oilpulse-cn](https://github.com/ZhangHowie/oilpulse-cn) | MIT | Fallback dataset: province price snapshots |
-| [jsDelivr](https://www.jsdelivr.com/) | CDN service | Serves the public static JSON above (requests carry no parameters) |
+| [immoke/china-oil-ics](https://github.com/immoke/china-oil-ics) | Public calendar data | Adjustment-window calendar (derived from the State Council holiday schedule), used only for the "next price change" date |
+| ~~[fanzbus/oil-price](https://github.com/fanzbus/oil-price)~~ | MIT (discontinued) | Former city-level price and forecast source; repository and account both returned 404 on 2026-12-21, removed from the default priority list |
+| [jsDelivr](https://www.jsdelivr.com/) | CDN service | Serves the public static data above (requests carry no parameters) |
 | vvhan / oioweb / tenapi public APIs | Free public APIs (terms per site) | Last-resort fuel price lookup (province name only) |
 | Upstream public fuel-price sites of those datasets (e.g. qiyoujiage, Eastmoney) | Public data | Price origin of the datasets; the app only reads price numbers and adjustment direction |
 | [NDRC](https://www.ndrc.gov.cn/) refined-oil pricing mechanism and adjustment notices | Official public information | Reference for adjustment windows and rules (official notices prevail) |
