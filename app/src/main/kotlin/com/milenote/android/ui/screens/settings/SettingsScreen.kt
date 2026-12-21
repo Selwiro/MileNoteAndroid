@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1944,19 +1945,16 @@ private fun AboutPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 应用真实图标（自适应图标的背景色 + 前景层），不使用占位图标。
+                    // 应用真实图标：logo.png 自带的圆角卡片（含阴影），不再套背景层。
                     Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(androidx.compose.ui.res.colorResource(R.color.ic_launcher_background)),
+                        modifier = Modifier.size(56.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
                             painter = painterResource(R.mipmap.ic_launcher_foreground),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            // 前景层中央 72dp 才是可见图标；84dp 让卡片正好撑满 56dp。
+                            modifier = Modifier.requiredSize(84.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {

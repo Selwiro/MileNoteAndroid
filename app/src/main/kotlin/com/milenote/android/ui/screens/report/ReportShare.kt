@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -542,17 +543,12 @@ private fun ReportShareCard(data: ReportData, ledger: Ledger, modifier: Modifier
         ) {
             // 品牌行
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ShareInk),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                     Image(
                         painter = painterResource(R.mipmap.ic_launcher_foreground),
                         contentDescription = null,
-                        modifier = Modifier.size(19.dp),
+                        // 前景层中央 72dp 才是可见图标；36dp 让卡片正好撑满 24dp。
+                        modifier = Modifier.requiredSize(36.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
