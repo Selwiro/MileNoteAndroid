@@ -2,6 +2,8 @@
 <resources>
     <!-- 应用窗口背景（Splash / 首帧），深色见 values-night/colors.xml -->
     <color name="window_background">#F6FAFC</color>
+    <!-- 自适应图标背景层：取 logo.png 自己的外围底色，不能用透明（桌面会露出黑色底板） -->
+    <color name="ic_launcher_background">#F9F7F7</color>
     <!-- 品牌基色（仅非 Compose 场景使用，Compose 侧以 ui/theme/Color.kt 为准） -->
     <color name="brand_primary">#55758B</color>
     <color name="brand_secondary">#7E9EAF</color>
