@@ -146,16 +146,32 @@ object FuelRegions {
 
     fun bySlug(slug: String?): FuelRegion? = all.firstOrNull { it.slug == slug }
 
-    /** “红河哈尼族彝族自治州” → “红河”；“延边朝鲜族自治州” → “延边”。 */
+    /**
+     * “红河哈尼族彝族自治州” → “红河”；“延边朝鲜族自治州” → “延边”。
+     *
+     * 族名要按**已知民族**剥（长名优先），不能拿任意 1–4 个汉字去凑「族」：
+     * 旧写法把「迪庆藏族」整段吃掉（剩空 → 原样返回）或把「西双版纳傣族」剥成「西」。
+     * 2026-12-21 做价区映射时暴露出这两个反例（云南五价区 / 迪庆）。
+     */
     fun shortCityName(raw: String): String {
         val trimmed = raw.replace(" ", "").trim()
         var base = if (trimmed.contains("自治州")) trimmed.substringBefore("自治州") else trimmed
         while (true) {
-            val match = Regex("([\\u4e00-\\u9fa5]{1,4}族)$").find(base) ?: break
-            base = base.removeSuffix(match.value)
+            val suffix = ETHNIC_SUFFIXES.firstOrNull { it.length < base.length && base.endsWith(it) } ?: break
+            base = base.removeSuffix(suffix)
         }
         return base.removeSuffix("地区").removeSuffix("盟").removeSuffix("市").ifBlank { trimmed }
     }
+
+    /** 56 个民族的「X族」，长名在前（「土家族」先于「土族」）。 */
+    private val ETHNIC_SUFFIXES: List<String> = listOf(
+        "汉", "蒙古", "回", "藏", "维吾尔", "苗", "彝", "壮", "布依", "朝鲜", "满", "侗",
+        "瑶", "白", "土家", "哈尼", "哈萨克", "傣", "黎", "傈僳", "佤", "畲", "高山", "拉祜",
+        "水", "东乡", "纳西", "景颇", "柯尔克孜", "土", "达斡尔", "仫佬", "羌", "布朗",
+        "撒拉", "毛南", "仡佬", "锡伯", "阿昌", "普米", "塔吉克", "怒", "乌孜别克", "俄罗斯",
+        "鄂温克", "德昂", "保安", "裕固", "京", "塔塔尔", "独龙", "鄂伦春", "赫哲", "门巴",
+        "珞巴", "基诺",
+    ).map { "${it}族" }.sortedByDescending { it.length }
 
     /** 从 Geocoder 的省/市文本里匹配地区；匹配不到返回 null。 */
     fun match(vararg names: String?): FuelRegion? {
@@ -193,12 +209,16 @@ interface FuelPriceSource {
  * 「下次调价」日期不取 oil-price 的 `next.date`（上游按历史间隔中位数估算的窗口），
  * 而取按国务院节假日调休表推算的调价窗口日历，见 [OIL_WINDOW_CALENDAR_URLS]。
  *
+ * 省价命中后，若定位到城市且该省有中石化价区（8 个省），再用 [withCityZonePrice] 把价格换成
+ * 市级价区价（城市→价区表见 [SinopecCityZones]）；价区源失败 / 未知城市一律退回省级价。
+ *
  * 缓存与刷新周期不在这里：见 [FuelPriceCache]（同一天内只自动刷新一次，手动刷新不受限）。
  */
-class FuelPriceRepository(
+internal class FuelPriceRepository(
     sources: List<FuelPriceSource>? = null,
     private val client: OkHttpClient = defaultClient(),
     private val citySnapshot: CityPriceSnapshot = CityPriceSnapshot(),
+    private val cityZones: CityZoneProvider = SinopecCityZoneProvider(client),
 ) {
     private val sources: List<FuelPriceSource> = sources ?: defaultSources(client, citySnapshot)
 
@@ -218,7 +238,9 @@ class FuelPriceRepository(
             }.getOrNull()
             if (info == null || !info.hasPrice) continue
             val labeled = info.copy(source = source.id)
-            if (!info.dataStale) return@withContext complete(withCityPrice(labeled, location))
+            if (!info.dataStale) {
+                return@withContext complete(withCityZonePrice(withCityPrice(labeled, location), location))
+            }
             if (staleFallback == null) staleFallback = labeled
         }
         staleFallback?.let { complete(withCityPrice(it, location)) }
@@ -299,6 +321,23 @@ class FuelPriceRepository(
             cityLevel = true,
             cityEstimated = true,
         )
+    }
+
+    /**
+     * 省级价补成市级「价区价」：中石化销售公司价区表（[SinopecCityZones]）。
+     *
+     * 只在省份有多价区、且已知城市时调用；同一省每天只请求一次（[SinopecCityZoneProvider] 缓存）。
+     * 请求失败 / 城市不在表里 / 返回结构不对都原样返回省级价；`cityLevel` 已经为 true 的
+     * （老快照推算过）也不覆盖。价格本身是同一轮调价，不改 `nextAdjustmentText` 等字段。
+     */
+    private suspend fun withCityZonePrice(info: FuelPriceInfo, location: FuelLocation): FuelPriceInfo {
+        if (info.cityLevel) return info
+        val city = location.cityName?.takeIf { it.isNotBlank() } ?: return info
+        if (SinopecCityZones.zoneIdsFor(location.province.name, city) == null) return info
+        val zones = runCatching {
+            withTimeout(SOURCE_TIMEOUT_MS) { cityZones.zonesFor(location.province.name) }
+        }.getOrNull() ?: return info
+        return applySinopecZonePrice(info, location.province.name, city, zones)
     }
 
     /** 无缓存且全部失败时的内置参考价（明确标记 isFallback）。 */
@@ -642,7 +681,7 @@ class FuelPriceRepository(
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
-        private const val USER_AGENT =
+        internal const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()

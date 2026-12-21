@@ -511,6 +511,7 @@ type(范围): 摘要
 |---|---|---|
 | [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | 主数据集：省级油价 + 调价方向（公开静态 JSON） |
 | [ZhangHowie/oilpulse-cn](https://github.com/ZhangHowie/oilpulse-cn) | MIT | 省级油价快照的备用数据集 |
+| 中石化销售公司油价查询平台（`cx.sinopecsales.com`） | 官方公开网页接口（未公开文档） | 按省份返回各价区今日零售价（按城市本地映射价区；只发送省份数字编号） |
 | [immoke/china-oil-ics](https://github.com/immoke/china-oil-ics) | 公开日历数据 | 调价窗口日历（按国务院官方调休表推算），只用来显示「下次调价」日期 |
 | ~~[fanzbus/oil-price](https://github.com/fanzbus/oil-price)~~ | MIT（已停用） | 原城市级价格与预测方向来源；2026-12-21 实测仓库与账号均 404，已移出默认优先序列 |
 | [jsDelivr](https://www.jsdelivr.com/) | CDN 服务 | 分发上述公开静态数据（请求不携带任何参数） |

@@ -60,8 +60,10 @@ class FuelPriceCache(context: Context) {
          * - 9（2026-12-21）：调价日期改由调价窗口日历给出（不再用 oil-price 的 next.date 估算），
          *   oil-price 新鲜度改看 meta.updated_at；把旧缓存里的「12 月 21 日 24 时 / 预计待公布」
          *   作废重抓。
+         * - 10（2026-12-21）：城市价恢复——中石化价区价叠加到省价（8 个多价区省）；
+         *   旧缓存只有省级价，作废重抓一次。
          */
-        const val CACHE_VERSION = 9
+        const val CACHE_VERSION = 10
 
         private val json = Json { ignoreUnknownKeys = true }
 

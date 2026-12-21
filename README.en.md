@@ -508,6 +508,7 @@ The seven-segment display decoder for fuel-pump screens is our own geometric imp
 |---|---|---|
 | [wangzhaolong616-byte/oil-price](https://github.com/wangzhaolong616-byte/oil-price) | MIT | Primary dataset: province prices + adjustment direction (public static JSON) |
 | [ZhangHowie/oilpulse-cn](https://github.com/ZhangHowie/oilpulse-cn) | MIT | Fallback dataset: province price snapshots |
+| Sinopec Sales fuel-price query platform (`cx.sinopecsales.com`) | Official public web endpoint (undocumented) | Per-province price zones (city → zone mapped locally; only the numeric province id is sent) |
 | [immoke/china-oil-ics](https://github.com/immoke/china-oil-ics) | Public calendar data | Adjustment-window calendar (derived from the State Council holiday schedule), used only for the "next price change" date |
 | ~~[fanzbus/oil-price](https://github.com/fanzbus/oil-price)~~ | MIT (discontinued) | Former city-level price and forecast source; repository and account both returned 404 on 2026-12-21, removed from the default priority list |
 | [jsDelivr](https://www.jsdelivr.com/) | CDN service | Serves the public static data above (requests carry no parameters) |

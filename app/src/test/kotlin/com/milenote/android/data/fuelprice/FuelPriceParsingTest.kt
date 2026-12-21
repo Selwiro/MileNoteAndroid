@@ -613,7 +613,12 @@ class FuelPriceParsingTest {
             override suspend fun fetch(location: FuelLocation): FuelPriceInfo? =
                 FuelPriceInfo("云南", price92 = 8.52)
         }
-        val repo = FuelPriceRepository(listOf(provinceOnly), citySnapshot = snapshot)
+        // 这个用例只验旧的「差价快照」回退路径；关掉中石化价区源，曲靖不会改价。
+        val repo = FuelPriceRepository(
+            listOf(provinceOnly),
+            citySnapshot = snapshot,
+            cityZones = CityZoneProvider { null },
+        )
         val provinceLocation = FuelLocation(FuelRegions.bySlug("yunnan")!!, null)
         assertEquals(8.52, repo.fetch(provinceLocation)!!.price92!!, 1e-9)
         val unknownCity = FuelLocation(FuelRegions.bySlug("yunnan")!!, "曲靖")
