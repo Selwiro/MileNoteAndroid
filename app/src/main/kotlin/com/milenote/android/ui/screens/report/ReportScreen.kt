@@ -2107,7 +2107,8 @@ internal fun AnnualReviewEntryCard(
                 text = String.format(Locale.ROOT, "%02d", year % 100),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .offset(x = 32.dp),
+                    // 放在圆钮左侧，让「26」两字都读得出来；仍贴近右缘作淡线框水印。
+                    .offset(x = (-58).dp),
                 maxLines = 1,
                 style = ComposeTextStyle(
                     fontSize = watermarkFont,
@@ -2131,6 +2132,8 @@ internal fun AnnualReviewEntryCard(
                     Box(
                         Modifier
                             .size(6.dp)
+                            // 视觉字面中心比行盒中心低约 2px（3×），把点轻推下去与文字居中。
+                            .offset(y = 0.8.dp)
                             .background(Color(0xFFE09153), CircleShape),
                     )
                     Spacer(Modifier.width(6.dp))
