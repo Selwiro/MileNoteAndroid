@@ -274,7 +274,7 @@ private fun AmberLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = AnnualAmber,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
         letterSpacing = 1.6.sp,
         modifier = modifier,
     )
@@ -285,7 +285,7 @@ private fun DimLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = AnnualDim,
-        fontSize = 10.sp,
+        fontSize = 11.5.sp,
         letterSpacing = 1.3.sp,
         modifier = modifier,
     )
@@ -306,7 +306,7 @@ private fun Pill(
             .border(1.dp, borderColor, CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Text(text = text, color = contentColor, fontSize = 10.sp, letterSpacing = 0.7.sp)
+        Text(text = text, color = contentColor, fontSize = 11.5.sp, letterSpacing = 0.7.sp)
     }
 }
 
@@ -361,7 +361,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                 Text(
                     text = tr("与「%s」\n走过的 %d", "With “%s”\nyour %d in motion", name, data.year),
                     color = Color.Unspecified,
-                    fontSize = 34.sp,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.6).sp,
                     lineHeight = 39.sp,
@@ -382,8 +382,8 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                         )
                     },
                     color = AnnualSub,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 13.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 14.5.sp,
                     lineHeight = 21.sp,
                     modifier = Modifier.widthIn(max = 270.dp),
                 )
@@ -403,7 +403,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                         Text(
                             text = data.model.ifBlank { tr("我的年度座驾", "My ride this year") },
                             color = AnnualInk,
-                            fontSize = 15.sp,
+                            fontSize = 16.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -421,7 +421,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                             Text(
                                 text = data.plate,
                                 color = Color(0xFFD6D6DB),
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 maxLines = 1,
                             )
                         }
@@ -482,7 +482,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                                 Text(
                                     text = tr("天", "days"),
                                     color = AnnualSub,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.5.sp,
                                     modifier = Modifier.padding(bottom = 3.dp),
                                 )
                             }
@@ -494,7 +494,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                             Text(
                                 text = annualDateMonthDay(data.firstDate).ifBlank { "—" },
                                 color = AnnualInk,
-                                fontSize = 22.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Light,
                             )
                         }
@@ -518,7 +518,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                             Text(
                                 text = tr("笔", "entries"),
                                 color = AnnualSub,
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 modifier = Modifier.padding(bottom = 3.dp),
                             )
                         }
@@ -608,7 +608,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                     Text(
                         text = Units.distanceUnit,
                         color = AnnualSub,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         letterSpacing = 1.6.sp,
                     )
                     if (yoy != null) {
@@ -635,8 +635,8 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                 Text(
                     text = annualDistanceAnalogy(total),
                     color = Color(0xFFE2E2E6),
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 17.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 18.5.sp,
                     lineHeight = 25.sp,
                 )
             }
@@ -656,7 +656,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                             decimals = 1,
                             active = active,
                             style = TextStyle(
-                                fontSize = 24.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.Light,
                                 color = AnnualInk,
                                 fontFeatureSettings = "tnum",
@@ -667,7 +667,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                         Text(
                             text = Units.distanceUnit,
                             color = AnnualSub,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             modifier = Modifier.padding(bottom = 3.dp),
                         )
                     }
@@ -679,7 +679,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                         Text(
                             text = tr("%d 月", "Month %d", data.peakMonth),
                             color = AnnualInk,
-                            fontSize = 24.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Light,
                             lineHeight = 26.sp,
                         )
@@ -687,7 +687,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                         Text(
                             text = "${Format.fmt(data.peakMonthKm)} ${Units.distanceUnit}",
                             color = AnnualAmber,
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                         )
                     }
                 }
@@ -771,7 +771,7 @@ private fun AnnualSingleEnergyPage(
                         tr("脚感很稳的一年", "A steady year on the road")
                     },
                     color = AnnualInk,
-                    fontSize = 23.sp,
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Light,
                 )
             }
@@ -811,7 +811,7 @@ private fun AnnualSingleEnergyPage(
                             tr("加油 %d 次", "Filled up %d×", flow.count)
                         },
                         color = Color(0xFFE0E0E4),
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -827,7 +827,7 @@ private fun AnnualSingleEnergyPage(
                             tr("平均每百公里用油", "Average fuel use per 100 km")
                         },
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         letterSpacing = 1.2.sp,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -857,7 +857,7 @@ private fun AnnualSingleEnergyPage(
                     Text(
                         text = if (electric) Units.energyConsumption else Units.consumption,
                         color = AnnualSub,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -872,7 +872,7 @@ private fun AnnualSingleEnergyPage(
                             else -> ""
                         },
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                     )
                     Spacer(Modifier.height(14.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.09f)))
@@ -880,7 +880,7 @@ private fun AnnualSingleEnergyPage(
                     Text(
                         text = if (electric) tr("全年一共充电", "Total charged") else tr("全年一共加油", "Total fuel"),
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -890,7 +890,7 @@ private fun AnnualSingleEnergyPage(
                             "${Format.fmt(flow.amount)} ${Units.volumeUnit}"
                         },
                         color = AnnualInk,
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Light,
                     )
                     val perKm = data.energyCostPerKm
@@ -899,12 +899,12 @@ private fun AnnualSingleEnergyPage(
                         Text(
                             text = tr("平均每公里花销", "Average cost per km"),
                             color = AnnualDim,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                         )
                         Text(
                             text = "${Units.currencySymbol}${Format.money(perKm)}",
                             color = AnnualAmber,
-                            fontSize = 21.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.Light,
                         )
                     }
@@ -922,8 +922,8 @@ private fun AnnualSingleEnergyPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(tr("最低与最高单价", "Lowest–highest unit price"), color = AnnualDim, fontSize = 10.sp)
-                        Text(priceRange, color = Color(0xFFD0D0D6), fontSize = 11.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+                        Text(tr("最低与最高单价", "Lowest–highest unit price"), color = AnnualDim, fontSize = 11.5.sp)
+                        Text(priceRange, color = Color(0xFFD0D0D6), fontSize = 12.5.sp, style = TextStyle(fontFeatureSettings = "tnum"))
                     }
                 }
                 if (flow.discount > 0.0) {
@@ -936,7 +936,7 @@ private fun AnnualSingleEnergyPage(
                             Format.fmt(flow.discount),
                         ),
                         color = AnnualAmber,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -953,7 +953,7 @@ private fun AnnualSingleEnergyPage(
                         )
                     },
                     color = AnnualFaint,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 14.sp,
                 )
             }
@@ -1008,7 +1008,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                 Text(
                     text = tr("城里用电，远行用油", "Electric in town, fuel for the road"),
                     color = AnnualInk,
-                    fontSize = 23.sp,
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Light,
                 )
             }
@@ -1052,7 +1052,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                                 Text(
                                     text = tr("油电合起来，每公里花销", "Combined energy cost per km"),
                                     color = AnnualDim,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     letterSpacing = 1.1.sp,
                                 )
                                 Spacer(Modifier.height(3.dp))
@@ -1060,7 +1060,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                                     Text(
                                         text = Units.currencySymbol,
                                         color = AnnualSub,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.5.sp,
                                         modifier = Modifier.padding(bottom = 4.dp),
                                     )
                                     CountUp(
@@ -1068,7 +1068,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                                         decimals = 2,
                                         active = active,
                                         style = TextStyle(
-                                            fontSize = 26.sp,
+                                            fontSize = 28.sp,
                                             fontWeight = FontWeight.Light,
                                             color = AnnualInk,
                                             fontFeatureSettings = "tnum",
@@ -1080,8 +1080,8 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                             Text(
                                 text = tr("按全年总里程实算", "By the year's total distance"),
                                 color = AnnualSub,
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 10.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.5.sp,
                                 lineHeight = 15.sp,
                                 textAlign = TextAlign.End,
                                 modifier = Modifier.widthIn(max = 116.dp),
@@ -1096,7 +1096,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                         "Fuel uses the full-tank method and electricity the full-charge method, kept separate.",
                     ),
                     color = AnnualFaint,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     lineHeight = 14.sp,
                 )
             }
@@ -1159,7 +1159,7 @@ private fun DualEnergyCard(
                         }
                     },
                     color = if (electric) AnnualAmber else Color(0xFFB4B4BC),
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     letterSpacing = 1.0.sp,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1170,7 +1170,7 @@ private fun DualEnergyCard(
                         decimals = if (electric) 1 else 2,
                         active = active,
                         style = TextStyle(
-                            fontSize = 33.sp,
+                            fontSize = 35.sp,
                             fontWeight = FontWeight.Light,
                             color = AnnualInk,
                             fontFeatureSettings = "tnum",
@@ -1178,13 +1178,13 @@ private fun DualEnergyCard(
                         ),
                     )
                 } else {
-                    Text("—", color = AnnualInk, fontSize = 33.sp, fontWeight = FontWeight.Light)
+                    Text("—", color = AnnualInk, fontSize = 35.sp, fontWeight = FontWeight.Light)
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (electric) tr("度 / 百公里", "kWh / 100 km") else tr("升 / 百公里", "L / 100 km"),
                     color = AnnualSub,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                 )
             }
             Column {
@@ -1195,7 +1195,7 @@ private fun DualEnergyCard(
                         tr("全年用油 %s %s", "%s %s used", Format.fmt(flow.amount), Units.volumeUnit)
                     },
                     color = Color(0xFFE0E0E4),
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     lineHeight = 16.sp,
                 )
@@ -1207,7 +1207,7 @@ private fun DualEnergyCard(
                         Format.money(flow.cost),
                     ),
                     color = AnnualDim,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     lineHeight = 16.sp,
                 )
             }
@@ -1257,7 +1257,7 @@ internal fun AnnualSpendPage(
                     Text(
                         text = tr("全年养车总花销", "Total spent on the car this year"),
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         letterSpacing = 1.5.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -1266,7 +1266,7 @@ internal fun AnnualSpendPage(
                         Text(
                             text = yoy,
                             color = AnnualSub,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             textAlign = TextAlign.End,
                             modifier = Modifier.weight(1f),
                         )
@@ -1291,7 +1291,7 @@ internal fun AnnualSpendPage(
                     Text(
                         text = Units.money,
                         color = AnnualSub,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         modifier = Modifier.padding(bottom = 5.dp),
                     )
                 }
@@ -1302,7 +1302,7 @@ internal fun AnnualSpendPage(
                             "${DataLabels.category(it.name, data.profile)} ${(it.value / data.totalSpend * 100).roundToInt()}%"
                         },
                         color = AnnualSub,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 16.sp,
                     )
                 }
@@ -1324,7 +1324,7 @@ internal fun AnnualSpendPage(
                                     "${data.year} 年 ${activeIndex + 1} 月"
                                 },
                                 color = AnnualAmber,
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 letterSpacing = 0.8.sp,
                             )
                             Spacer(Modifier.height(3.dp))
@@ -1336,14 +1336,14 @@ internal fun AnnualSpendPage(
                                     }
                                 },
                                 color = AnnualSub,
-                                fontSize = 10.sp,
+                                fontSize = 11.5.sp,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${Format.fmt(activeAmount)} ${Units.money}",
                             color = AnnualInk,
-                            fontSize = 21.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.Light,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                         )
@@ -1378,7 +1378,7 @@ internal fun AnnualSpendPage(
                     Text(
                         text = tr("点按月份查看明细", "Tap a month for details"),
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier.weight(0.85f),
                     )
                     if (maxExpenseText != null) {
@@ -1386,7 +1386,7 @@ internal fun AnnualSpendPage(
                         Text(
                             text = maxExpenseText,
                             color = Color(0xFFC8C8CE),
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             textAlign = TextAlign.End,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1404,7 +1404,7 @@ internal fun AnnualSpendPage(
                     "Recorded expenses only; future-dated entries are not included.",
                 ),
                 color = AnnualFaint,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp,
             )
         }
@@ -1479,7 +1479,7 @@ private fun SpendBar(
         Text(
             text = annualMonthShort(index + 1),
             color = if (selected) AnnualAmber else AnnualDim,
-            fontSize = 9.5.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
@@ -1509,7 +1509,7 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
                         tr("常去的地方，都记在这里", "The places you kept coming back to")
                     },
                     color = AnnualInk,
-                    fontSize = 23.sp,
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Light,
                 )
             }
@@ -1527,7 +1527,7 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
                     data.year,
                 ),
                 color = AnnualFaint,
-                fontSize = 9.5.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp,
             )
         }
@@ -1571,7 +1571,7 @@ private fun CareTicket(
                             tr("%d 年 · 本机记录", "Local records · %d", data.year)
                         },
                         color = AnnualSub,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                     )
                 }
                 Box(
@@ -1580,7 +1580,7 @@ private fun CareTicket(
                         .border(1.dp, AnnualAmber.copy(alpha = 0.4f), RoundedCornerShape(5.dp))
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
-                    Text(tr("已落档", "FILED"), color = AnnualAmber, fontSize = 9.5.sp)
+                    Text(tr("已落档", "FILED"), color = AnnualAmber, fontSize = 11.sp)
                 }
             }
 
@@ -1607,7 +1607,7 @@ private fun CareTicket(
                             Text(
                                 text = tr("次", "visits"),
                                 color = AnnualSub,
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                                 modifier = Modifier.padding(bottom = 4.dp),
                             )
                         }
@@ -1619,7 +1619,7 @@ private fun CareTicket(
                             Text(
                                 text = Units.currencySymbol,
                                 color = AnnualSub,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 modifier = Modifier.padding(bottom = 3.dp),
                             )
                             CountUp(
@@ -1627,7 +1627,7 @@ private fun CareTicket(
                                 decimals = if (abs(care.spend - care.spend.roundToInt()) < 0.005) 0 else 2,
                                 active = active,
                                 style = TextStyle(
-                                    fontSize = 29.sp,
+                                    fontSize = 31.sp,
                                     fontWeight = FontWeight.ExtraLight,
                                     color = AnnualInk,
                                     fontFeatureSettings = "tnum",
@@ -1648,7 +1648,7 @@ private fun CareTicket(
                                 if (care.projectCount > 1) append("  ×${care.projectCount}")
                             },
                             color = Color(0xFFE0E0E4),
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             lineHeight = 18.sp,
                         )
                     }
@@ -1669,7 +1669,7 @@ private fun CareTicket(
                     Text(
                         text = tr("停靠 %d 次", "%d visits", location.visits),
                         color = AnnualAmber,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
@@ -1677,7 +1677,7 @@ private fun CareTicket(
                 Text(
                     text = location.name,
                     color = AnnualInk,
-                    fontSize = 16.sp,
+                    fontSize = 17.5.sp,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 22.sp,
                 )
@@ -1695,7 +1695,7 @@ private fun CareTicket(
                     Text(
                         text = annualDateLong(bottomDate),
                         color = AnnualDim,
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                     )
                 }
@@ -1781,7 +1781,7 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                 Text(
                     text = tr("来自这一年的专属称号", "A title earned by this year's road"),
                     color = AnnualSub,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Light,
                 )
             }
@@ -1801,8 +1801,8 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                 Text(
                     text = "「${annualPersonaQuote(data.persona.kind)}」",
                     color = Color(0xFFE2E2E6),
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 16.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 17.5.sp,
                     lineHeight = 24.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 6.dp),
@@ -1825,7 +1825,7 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                             Text(
                                 text = annualBadgeTitle(badge),
                                 color = Color(0xFFD2D2D8),
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                             )
                         }
                     }
@@ -1836,7 +1836,7 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                         Text(
                             text = "· ${annualBadgeEvidence(badge, data)}",
                             color = AnnualDim,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = 17.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -1910,7 +1910,7 @@ private fun PersonaMedallion(
             Text(
                 text = tr("里程志 · %d", "MileNote · %d", data.year),
                 color = AnnualSub,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 letterSpacing = 2.4.sp,
             )
             Spacer(Modifier.height(6.dp))
@@ -1936,7 +1936,7 @@ private fun PersonaMedallion(
             Text(
                 text = "${Format.fmt(data.totalKm)} ${Units.distanceUnit}",
                 color = AnnualSub,
-                fontSize = 11.sp,
+                fontSize = 12.5.sp,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }
@@ -1970,7 +1970,7 @@ internal fun AnnualPosterPage(
                         Text(
                             text = tr("年度手账留念", "Annual journal keepsake"),
                             color = AnnualDim,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             letterSpacing = 1.6.sp,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1984,7 +1984,7 @@ internal fun AnnualPosterPage(
                         Text(
                             text = tr("年度手账留念", "Annual journal keepsake"),
                             color = AnnualDim,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             letterSpacing = 1.6.sp,
                             modifier = Modifier.weight(1f),
                         )
@@ -2017,7 +2017,7 @@ internal fun AnnualPosterPage(
                             Text(
                                 text = tr("正在生成手账…", "Rendering the journal…"),
                                 color = AnnualDim,
-                                fontSize = 11.sp,
+                                fontSize = 12.5.sp,
                             )
                         }
                     }
@@ -2036,15 +2036,15 @@ internal fun AnnualPosterPage(
                     Text(
                         text = tr("分享前隐藏车牌与花销金额", "Hide plate and spending before sharing"),
                         color = Color(0xFFCFCFD5),
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         lineHeight = 16.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (privacy) tr("已隐藏", "Hidden") else tr("显示", "Shown"),
+                        text = if (privacy) "**" else tr("显示", "Shown"),
                         color = if (privacy) AnnualAmber else AnnualDim,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                     )
                 }
                 Spacer(Modifier.height(9.dp))
@@ -2089,7 +2089,7 @@ internal fun AnnualPosterPage(
                         "1080 × 1920 · generated on this device, never uploaded",
                     ),
                     color = AnnualFaint,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                 )
             }
         }
@@ -2133,7 +2133,7 @@ private fun SkinOption(text: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = text,
             color = if (selected) AnnualBg else AnnualSub,
-            fontSize = 10.sp,
+            fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
@@ -2163,7 +2163,7 @@ private fun PosterButton(
         Text(
             text = text,
             color = if (primary) AnnualBg else AnnualInk,
-            fontSize = 11.5.sp,
+            fontSize = 13.sp,
             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
             textAlign = TextAlign.Center,
             lineHeight = 15.sp,

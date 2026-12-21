@@ -56,15 +56,15 @@ internal fun AnnualPosterCard(
     val meta = buildList {
         if (data.model.isNotBlank()) add(data.model)
         if (privacy) {
-            add(tr("已隐藏", "Hidden"))
+            add("**")
         } else if (data.plate.isNotBlank()) {
             add(data.plate)
         }
     }.joinToString("  ·  ")
 
-    val statLabel = TextStyle(fontSize = 8.6.sp, color = sub, letterSpacing = 0.9.sp)
+    val statLabel = TextStyle(fontSize = 9.6.sp, color = sub, letterSpacing = 0.9.sp)
     val statValue = TextStyle(
-        fontSize = 14.6.sp,
+        fontSize = 15.4.sp,
         fontWeight = FontWeight.Medium,
         color = fg,
         lineHeight = 18.sp,
@@ -105,7 +105,7 @@ internal fun AnnualPosterCard(
                 Text(
                     text = tr("里程志 · 二零二六年度纪念", "MileNote · The 2026 yearbook"),
                     color = sub,
-                    fontSize = 8.7.sp,
+                    fontSize = 9.6.sp,
                     letterSpacing = 1.5.sp,
                 )
             }
@@ -123,7 +123,7 @@ internal fun AnnualPosterCard(
             Text(
                 text = name,
                 color = fg,
-                fontSize = 16.sp,
+                fontSize = 17.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -133,7 +133,7 @@ internal fun AnnualPosterCard(
                 Text(
                     text = meta,
                     color = sub,
-                    fontSize = 9.6.sp,
+                    fontSize = 10.4.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -144,7 +144,7 @@ internal fun AnnualPosterCard(
             Text(
                 text = tr("今年一共跑了", "Kilometres travelled"),
                 color = sub,
-                fontSize = 9.4.sp,
+                fontSize = 10.4.sp,
                 letterSpacing = 1.1.sp,
             )
             Spacer(Modifier.height(1.dp))
@@ -158,7 +158,7 @@ internal fun AnnualPosterCard(
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Spacer(Modifier.height(1.dp))
-            Text(text = Units.distanceUnit, color = sub, fontSize = 10.5.sp)
+            Text(text = Units.distanceUnit, color = sub, fontSize = 11.2.sp)
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Spacer(Modifier.height(13.dp))
@@ -190,7 +190,7 @@ internal fun AnnualPosterCard(
                 PosterStat(
                     label = tr("全年花销", "Total spending"),
                     value = if (privacy) {
-                        tr("已隐藏", "Hidden")
+                        "**"
                     } else {
                         "${Format.money(data.totalSpend)} ${Units.money}"
                     },
@@ -205,7 +205,7 @@ internal fun AnnualPosterCard(
             Text(
                 text = tr("%d 年度印记", "%d annual imprint", data.year),
                 color = amber,
-                fontSize = 8.9.sp,
+                fontSize = 9.8.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp,
             )
@@ -213,7 +213,7 @@ internal fun AnnualPosterCard(
             Text(
                 text = person,
                 color = fg,
-                fontSize = 19.sp,
+                fontSize = 20.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 23.sp,
             )
@@ -221,7 +221,7 @@ internal fun AnnualPosterCard(
             Text(
                 text = tr("里程志 · 记录每一段真实的路", "MileNote · Every mile, truly recorded"),
                 color = sub,
-                fontSize = 8.6.sp,
+                fontSize = 9.6.sp,
                 letterSpacing = 0.4.sp,
             )
         }

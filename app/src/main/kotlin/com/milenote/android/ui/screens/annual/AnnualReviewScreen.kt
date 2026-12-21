@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,20 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -144,7 +139,6 @@ private fun AnnualReviewContent(
     val pages = remember(data) { annualReviewPages(data) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
     val scope = rememberCoroutineScope()
-    var chaptersOpen by remember { mutableStateOf(false) }
     var selectedMonth by rememberSaveable(data.year) { mutableIntStateOf(-1) }
     var posterDark by rememberSaveable { mutableStateOf(true) }
     var privacy by rememberSaveable { mutableStateOf(false) }
@@ -274,8 +268,6 @@ private fun AnnualReviewContent(
         Column(Modifier.fillMaxSize()) {
             AnnualHeader(
                 name = annualVehicleName(data.name),
-                pages = pages,
-                currentPage = pagerState.currentPage,
                 onBack = onBack,
                 onQuickExport = { goTo(pages.lastIndex) },
                 onReplay = { goTo(0) },
@@ -287,6 +279,11 @@ private fun AnnualReviewContent(
                     modifier = Modifier.fillMaxSize(),
                     beyondViewportPageCount = 1,
                     pageSpacing = 0.dp,
+                    flingBehavior = PagerDefaults.flingBehavior(
+                        state = pagerState,
+                        pagerSnapDistance = PagerSnapDistance.atMost(1),
+                        snapPositionalThreshold = 0.08f,
+                    ),
                 ) { index ->
                     val page = pages[index]
                     val active = pagerState.currentPage == index
@@ -343,7 +340,6 @@ private fun AnnualReviewContent(
             AnnualFooter(
                 currentPage = pagerState.currentPage,
                 pageCount = pages.size,
-                onOpenChapters = { chaptersOpen = true },
                 onNext = { goTo(if (pagerState.currentPage >= pages.lastIndex) 0 else pagerState.currentPage + 1) },
                 atEnd = pagerState.currentPage >= pages.lastIndex,
             )
@@ -363,23 +359,11 @@ private fun AnnualReviewContent(
                 Text(
                     text = message,
                     color = AnnualInk,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
         }
-    }
-
-    if (chaptersOpen) {
-        AnnualChapterSheet(
-            pages = pages,
-            currentPage = pagerState.currentPage,
-            onDismiss = { chaptersOpen = false },
-            onPick = { index ->
-                chaptersOpen = false
-                goTo(index)
-            },
-        )
     }
 }
 
@@ -406,8 +390,6 @@ private fun Modifier.clickableWithoutIndication(
 @Composable
 private fun AnnualHeader(
     name: String,
-    pages: List<AnnualReviewPage>,
-    currentPage: Int,
     onBack: () -> Unit,
     onQuickExport: () -> Unit,
     onReplay: () -> Unit,
@@ -419,28 +401,6 @@ private fun AnnualHeader(
             .statusBarsPadding()
             .padding(top = 6.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            pages.forEachIndexed { index, _ ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(2.dp)
-                        .background(
-                            color = when {
-                                index == currentPage -> AnnualAmber
-                                index < currentPage -> Color.White.copy(alpha = 0.65f)
-                                else -> Color.White.copy(alpha = 0.12f)
-                            },
-                            shape = RoundedCornerShape(50),
-                        ),
-                )
-            }
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -465,7 +425,7 @@ private fun AnnualHeader(
             Text(
                 text = name,
                 color = Color(0xFFD3D3D8),
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 letterSpacing = 1.2.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -495,7 +455,6 @@ private fun AnnualHeader(
 private fun AnnualFooter(
     currentPage: Int,
     pageCount: Int,
-    onOpenChapters: () -> Unit,
     onNext: () -> Unit,
     atEnd: Boolean,
 ) {
@@ -507,19 +466,14 @@ private fun AnnualFooter(
             .padding(start = 10.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(
-            onClick = onOpenChapters,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Text(
-                text = String.format(Locale.ROOT, "%02d / %02d", currentPage + 1, pageCount),
-                color = AnnualDim,
-                fontSize = 11.sp,
-                letterSpacing = 1.8.sp,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
-        }
+        Text(
+            text = String.format(Locale.ROOT, "%02d / %02d", currentPage + 1, pageCount),
+            color = AnnualDim,
+            fontSize = 12.5.sp,
+            letterSpacing = 1.8.sp,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        )
         Spacer(Modifier.weight(1f))
         Surface(
             onClick = onNext,
@@ -535,93 +489,10 @@ private fun AnnualFooter(
                 Text(
                     text = if (atEnd) tr("再看一遍", "Read again") else tr("下一页", "Next"),
                     color = Color(0xFFE0E0E4),
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("→", color = AnnualAmber, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AnnualChapterSheet(
-    pages: List<AnnualReviewPage>,
-    currentPage: Int,
-    onDismiss: () -> Unit,
-    onPick: (Int) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color(0xFF18181C),
-        contentColor = AnnualInk,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(vertical = 12.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.22f), CircleShape),
-            )
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp),
-        ) {
-            Text(
-                text = tr("章节直达", "Chapters"),
-                color = AnnualAmber,
-                fontSize = 11.sp,
-                letterSpacing = 1.6.sp,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-            )
-            pages.forEachIndexed { index, page ->
-                val current = index == currentPage
-                Surface(
-                    onClick = { onPick(index) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (current) Color.White.copy(alpha = 0.09f) else Color.Transparent,
-                    contentColor = AnnualInk,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = String.format(Locale.ROOT, "%02d", index + 1),
-                            color = if (current) AnnualAmber else AnnualDim,
-                            fontSize = 10.sp,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            text = annualPageTitle(page),
-                            color = if (current) AnnualInk else AnnualSub,
-                            fontSize = 13.sp,
-                            fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (current) {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .background(AnnualAmber, CircleShape),
-                            )
-                        }
-                    }
-                }
+                Text("→", color = AnnualAmber, fontSize = 14.5.sp)
             }
         }
     }
@@ -658,14 +529,14 @@ private fun AnnualFallback(
                     Text(
                         text = tr("年度回顾", "Year in review"),
                         color = AnnualAmber,
-                        fontSize = 11.sp,
+                        fontSize = 12.5.sp,
                         letterSpacing = 2.sp,
                     )
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = title,
                         color = AnnualInk,
-                        fontSize = 24.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Light,
                         lineHeight = 31.sp,
                     )
@@ -673,7 +544,7 @@ private fun AnnualFallback(
                     Text(
                         text = body,
                         color = AnnualSub,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         lineHeight = 20.sp,
                     )
                 }
