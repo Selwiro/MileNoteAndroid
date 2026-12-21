@@ -2136,24 +2136,17 @@ internal fun AnnualReviewEntryCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = tr("%d 年度回顾", "%d year in review", year),
-                        color = Color.White.copy(alpha = 0.62f),
-                        fontSize = 10.5.sp,
-                        letterSpacing = 1.7.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFF5F5F3),
+                        fontSize = 19.sp,
+                        letterSpacing = 0.4.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 26.sp,
                     )
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    text = tr("把这一年，翻成一本手账", "Turn this year into a journal"),
-                    color = Color(0xFFF5F5F3),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 24.sp,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
                     text = preview,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = Color.White.copy(alpha = 0.68f),
                     fontSize = 12.5.sp,
                     lineHeight = 18.sp,
                 )
