@@ -142,7 +142,42 @@ class AnnualReviewTest {
         val data = annualReview(testLedger(records), 2026, today)!!
         assertEquals(AnnualPersonaKind.CHRONICLER, data.persona.kind)
         assertEquals(12, data.monthsWithData)
-        assertFalse(AnnualBadgeKind.FULL_MONTHS in data.persona.badges)
+        // 长期主义记录官已作主称号，不在徽章里重复；旧「月度满勤」已移除。
+        assertFalse(AnnualBadgeKind.CHRONICLER in data.persona.badges)
         assertEquals(2, data.persona.badges.size)
+    }
+
+    @Test
+    fun `user honors join the badge pool behind the main title`() {
+        // 12 个月都有记录，且里程跨过 20,000：主称号远行探索者；长期主义记录官转为附加徽章。
+        val records = (1..12).map { month ->
+            plain("2026-%02d-10".format(month), "停车费", 10.0)
+        } + listOf(
+            fuelRecord("2026-01-02", 1000.0, 40.0, amount = 320.0),
+            fuelRecord("2026-12-02", 22000.0, 40.0, amount = 320.0),
+        )
+        val data = annualReview(testLedger(records), 2026, today)!!
+        assertEquals(AnnualPersonaKind.EXPLORER, data.persona.kind)
+        assertTrue(AnnualBadgeKind.CHRONICLER in data.persona.badges)
+        assertFalse(AnnualBadgeKind.EXPLORER in data.persona.badges)
+        assertFalse(AnnualBadgeKind.CLUB in data.persona.badges)
+        assertEquals(2, data.persona.badges.size)
+    }
+
+    @Test
+    fun `legacy club badge survives and fallback badges fill the second slot`() {
+        // 里程 13,000 只够万公里俱乐部；长期主义记录官是主称号，不再以「月度满勤」重复。
+        val records = (1..12).map { month ->
+            plain("2026-%02d-10".format(month), "停车费", 10.0)
+        } + listOf(
+            fuelRecord("2026-01-02", 1000.0, 40.0, full = false, amount = 320.0),
+            fuelRecord("2026-12-02", 14000.0, 40.0, full = false, amount = 320.0),
+        )
+        val data = annualReview(testLedger(records), 2026, today)!!
+        assertEquals(AnnualPersonaKind.CHRONICLER, data.persona.kind)
+        assertEquals(
+            listOf(AnnualBadgeKind.CLUB, AnnualBadgeKind.FIRST_TRIP),
+            data.persona.badges,
+        )
     }
 }

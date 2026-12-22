@@ -27,16 +27,39 @@ enum class AnnualPersonaKind {
     FRESH,
 }
 
-/** 两枚数据徽章；不足两枚时由 [FIRST_TRIP] / [ROOKIE] 兜底。 */
+/**
+ * 两枚荣誉徽章；不足两枚时由 [FIRST_TRIP] / [ROOKIE] 兜底。
+ *
+ * 前六个来自用户给定的年度称号规则，可作主称号之后的附加徽章；
+ * 后七个是保留的数据徽章（万公里俱乐部、低耗通勤、油电双全、常客补能、养护有方与两枚兜底）。
+ * 「满箱记录派」「月度满勤」已分别因用户要求 / 与长期主义记录官重复而移除。
+ */
 enum class AnnualBadgeKind {
+    /** 用户给定：里程 ≥ 20,000 km；命中时通常是主称号。 */
+    EXPLORER,
+    /** 用户给定：插混且充电次数 ≥ 加油次数 × 3。 */
+    COMMUTER,
+    /** 用户给定：燃油满箱法油耗 ≤ 6.5 L/100km 且至少 5 个满箱区间。 */
+    GOLDEN_FOOT,
+    /** 用户给定：全年优惠总额 ≥ ¥300。 */
+    DEAL_HUNTER,
+    /** 用户给定：全年记账月份 ≥ 10；取代原「月度满勤」。 */
+    CHRONICLER,
+    /** 用户给定：记录较少的新车主兜底。 */
+    FRESH,
+    /** 保留：全年里程 ≥ 10,000 km（主称号为远行探索者时仍不重复挂）。 */
     CLUB,
-    TANK,
-    FULL_MONTHS,
+    /** 保留：纯电平均电耗 ≤ 15。 */
     LEAN,
+    /** 保留：当年既有加油又有充电。 */
     DUAL,
+    /** 保留：最常去地点到访 ≥ 8 次。 */
     REGULAR,
+    /** 保留：全年养护 ≥ 4 次。 */
     CAREFUL,
+    /** 兜底：有首笔记录日期。 */
     FIRST_TRIP,
+    /** 兜底：仍有空位且有记录。 */
     ROOKIE,
 }
 
@@ -282,31 +305,55 @@ private fun personaFor(
     topLocationVisits: Int,
     careVisits: Int,
 ): AnnualPersona {
+    // 用户给定的六条称号规则（主称号与附加徽章共用，不再另造同义标签）。
+    val explorer = (totalKm ?: 0.0) >= 20_000.0
+    val commuter = profile == EnergyProfile.DUAL && electricCount > 0 && electricCount >= fuelCount * 3
+    val goldenFoot = fuelRate != null && fuelRate <= 6.5 && fuelIntervals >= 5
+    val dealHunter = discountTotal >= 300.0
+    val chronicler = monthsWithData >= 10
     val title = when {
-        (totalKm ?: 0.0) >= 20_000.0 -> AnnualPersonaKind.EXPLORER
-        profile == EnergyProfile.DUAL && electricCount > 0 && electricCount >= fuelCount * 3 ->
-            AnnualPersonaKind.COMMUTER
-        fuelRate != null && fuelRate <= 6.5 && fuelIntervals >= 5 -> AnnualPersonaKind.GOLDEN_FOOT
-        discountTotal >= 300.0 -> AnnualPersonaKind.DEAL_HUNTER
-        monthsWithData >= 10 -> AnnualPersonaKind.CHRONICLER
+        explorer -> AnnualPersonaKind.EXPLORER
+        commuter -> AnnualPersonaKind.COMMUTER
+        goldenFoot -> AnnualPersonaKind.GOLDEN_FOOT
+        dealHunter -> AnnualPersonaKind.DEAL_HUNTER
+        chronicler -> AnnualPersonaKind.CHRONICLER
         else -> AnnualPersonaKind.FRESH
     }
-    val excluded = when (title) {
+    // 同一个名声不在主称号和徽章里出现两次；数据徽章仍保留原有避重。
+    val titleBadge = when (title) {
+        AnnualPersonaKind.EXPLORER -> AnnualBadgeKind.EXPLORER
+        AnnualPersonaKind.COMMUTER -> AnnualBadgeKind.COMMUTER
+        AnnualPersonaKind.GOLDEN_FOOT -> AnnualBadgeKind.GOLDEN_FOOT
+        AnnualPersonaKind.DEAL_HUNTER -> AnnualBadgeKind.DEAL_HUNTER
+        AnnualPersonaKind.CHRONICLER -> AnnualBadgeKind.CHRONICLER
+        AnnualPersonaKind.FRESH -> AnnualBadgeKind.FRESH
+    }
+    val legacyExclusion = when (title) {
         AnnualPersonaKind.EXPLORER -> AnnualBadgeKind.CLUB
         AnnualPersonaKind.COMMUTER -> AnnualBadgeKind.DUAL
-        AnnualPersonaKind.GOLDEN_FOOT -> AnnualBadgeKind.TANK
-        AnnualPersonaKind.CHRONICLER -> AnnualBadgeKind.FULL_MONTHS
-        AnnualPersonaKind.DEAL_HUNTER, AnnualPersonaKind.FRESH -> null
+        else -> null
     }
-    val badges = buildList {
+    // 用户给的荣誉优先：先取除主称号外的其他命中项（按给定顺序）。
+    val userHonors = buildList {
+        if (explorer) add(AnnualBadgeKind.EXPLORER)
+        if (commuter) add(AnnualBadgeKind.COMMUTER)
+        if (goldenFoot) add(AnnualBadgeKind.GOLDEN_FOOT)
+        if (dealHunter) add(AnnualBadgeKind.DEAL_HUNTER)
+        if (chronicler) add(AnnualBadgeKind.CHRONICLER)
+        if (title == AnnualPersonaKind.FRESH) add(AnnualBadgeKind.FRESH)
+    }
+    // 再补保留的数据徽章：万公里俱乐部 / 低耗通勤 / 油电双全 / 常客补能 / 养护有方。
+    val dataBadges = buildList {
         if ((totalKm ?: 0.0) >= 10_000.0) add(AnnualBadgeKind.CLUB)
-        if (fuelIntervals >= 10) add(AnnualBadgeKind.TANK)
-        if (monthsWithData >= 10) add(AnnualBadgeKind.FULL_MONTHS)
         if (electricRate != null && electricRate <= 15.0) add(AnnualBadgeKind.LEAN)
         if (fuelCount > 0 && electricCount > 0) add(AnnualBadgeKind.DUAL)
         if (topLocationVisits >= 8) add(AnnualBadgeKind.REGULAR)
         if (careVisits >= 4) add(AnnualBadgeKind.CAREFUL)
-    }.filter { it != excluded }.take(2).toMutableList()
+    }
+    val badges = (userHonors + dataBadges)
+        .filter { it != titleBadge && it != legacyExclusion }
+        .take(2)
+        .toMutableList()
     if (badges.size < 2 && firstDate != null) badges.add(AnnualBadgeKind.FIRST_TRIP)
     if (badges.size < 2 && recordCount > 0) badges.add(AnnualBadgeKind.ROOKIE)
     return AnnualPersona(kind = title, badges = badges.take(2))

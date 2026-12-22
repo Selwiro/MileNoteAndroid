@@ -569,6 +569,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
     val total = data.totalKm ?: return
     val fraction = (total / 22_000.0).coerceIn(0.06, 0.94).toFloat()
     val yoy = annualYoyKm(data.yoyKmPercent, data.inProgress)
+    val analogy = annualDistanceAnalogy(total)
 
     AnnualScrollPage(
         active = active,
@@ -655,23 +656,26 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
             }
         }
 
-        Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
-            // 给右侧仪表弧留出净宽：大字号时提前折行，不压到刻度。
-            Column(modifier = Modifier.widthIn(max = 190.dp)) {
-                Box(
-                    Modifier
-                        .width(24.dp)
-                        .height(1.5.dp)
-                        .background(AnnualAmber),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = annualDistanceAnalogy(total),
-                    color = Color(0xFFE2E2E6),
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 18.5.sp,
-                    lineHeight = 25.sp,
-                )
+        // 不足 100 km 时整行隐藏（连短横线也不出现），不硬凑类比。
+        if (analogy != null) {
+            Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
+                // 给右侧仪表弧留出净宽：大字号时提前折行，不压到刻度。
+                Column(modifier = Modifier.widthIn(max = 190.dp)) {
+                    Box(
+                        Modifier
+                            .width(24.dp)
+                            .height(1.5.dp)
+                            .background(AnnualAmber),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = analogy,
+                        color = Color(0xFFE2E2E6),
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 18.5.sp,
+                        lineHeight = 25.sp,
+                    )
+                }
             }
         }
 
@@ -726,21 +730,6 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
                 }
             }
         }
-    }
-}
-
-/** 一句不夸张的距离类比：按京沪往返（按单程约 1,218 公里）折算。 */
-@Composable
-private fun annualDistanceAnalogy(km: Double): String {
-    val trips = km / 2436.0
-    return when {
-        trips < 1.0 -> tr("还不到一趟京沪往返的距离", "Not quite one Beijing–Shanghai round trip")
-        trips >= 10.0 -> tr("约等于 %d 趟京沪往返", "Roughly %d Beijing–Shanghai round trips", trips.roundToInt())
-        else -> tr(
-            "约等于 %s 趟京沪往返",
-            "Roughly %s Beijing–Shanghai round trips",
-            Format.fmt(trips),
-        )
     }
 }
 
@@ -1023,12 +1012,6 @@ private fun AnnualSavingsStrip(
                 fontSize = 12.5.sp,
                 letterSpacing = 1.2.sp,
                 fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = tr("实打实省下", "Actually saved"),
-                color = AnnualSub,
-                fontSize = 13.5.sp,
             )
         }
         Spacer(Modifier.width(10.dp))

@@ -16,6 +16,7 @@ import com.milenote.android.i18n.tr
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** 年度回顾里所有用户可见文案的统一出口（中英双语）。 */
 internal fun annualKindLabel(profile: EnergyProfile): String = when (profile) {
@@ -59,9 +60,13 @@ internal fun annualPersonaQuote(kind: AnnualPersonaKind): String = when (kind) {
 }
 
 internal fun annualBadgeTitle(kind: AnnualBadgeKind): String = when (kind) {
+    AnnualBadgeKind.EXPLORER -> annualPersonaTitle(AnnualPersonaKind.EXPLORER)
+    AnnualBadgeKind.COMMUTER -> annualPersonaTitle(AnnualPersonaKind.COMMUTER)
+    AnnualBadgeKind.GOLDEN_FOOT -> annualPersonaTitle(AnnualPersonaKind.GOLDEN_FOOT)
+    AnnualBadgeKind.DEAL_HUNTER -> annualPersonaTitle(AnnualPersonaKind.DEAL_HUNTER)
+    AnnualBadgeKind.CHRONICLER -> annualPersonaTitle(AnnualPersonaKind.CHRONICLER)
+    AnnualBadgeKind.FRESH -> annualPersonaTitle(AnnualPersonaKind.FRESH)
     AnnualBadgeKind.CLUB -> tr("万公里俱乐部", "10k-km Club")
-    AnnualBadgeKind.TANK -> tr("满箱记录派", "Full-Tank Tracker")
-    AnnualBadgeKind.FULL_MONTHS -> tr("月度满勤", "Every Month Clocked")
     AnnualBadgeKind.LEAN -> tr("低耗通勤", "Low-Energy Commuter")
     AnnualBadgeKind.DUAL -> tr("油电双全", "Best of Both")
     AnnualBadgeKind.REGULAR -> tr("常客补能", "Regular Stop")
@@ -74,17 +79,37 @@ internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData):
     val km = Format.fmt(data.totalKm)
     val year = data.year
     return when (kind) {
-        AnnualBadgeKind.CLUB -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
-        AnnualBadgeKind.TANK -> tr(
-            "%d 段满箱区间，把油耗算得明白",
-            "%d full-tank spans, measured with care",
+        AnnualBadgeKind.EXPLORER -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
+        AnnualBadgeKind.COMMUTER -> tr(
+            "全年充电 %d 次 · 加油 %d 次",
+            "%d charges · %d fill-ups",
+            data.energy.electric?.count ?: 0,
+            data.energy.fuel?.count ?: 0,
+        )
+        AnnualBadgeKind.GOLDEN_FOOT -> tr(
+            "平均油耗 %s · %d 段满箱区间",
+            "%s average · %d full-tank spans",
+            annualRate(data.energy.fuel, electric = false),
             data.energy.fuel?.intervals ?: 0,
         )
-        AnnualBadgeKind.FULL_MONTHS -> tr(
-            "%d 个月，每月都有记录",
+        AnnualBadgeKind.DEAL_HUNTER -> tr(
+            "全年优惠合计 %s%s",
+            "Discounts total %s%s",
+            Units.currencySymbol,
+            Format.money(data.discountTotal),
+        )
+        AnnualBadgeKind.CHRONICLER -> tr(
+            "%d 个月都有记录",
             "Records in %d months",
             data.monthsWithData,
         )
+        AnnualBadgeKind.FRESH -> tr(
+            "全年 %d 笔记录 · 第一笔在 %s",
+            "%d entries · first on %s",
+            data.recordCount,
+            annualDateMonthDay(data.firstDate).ifBlank { "—" },
+        )
+        AnnualBadgeKind.CLUB -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
         AnnualBadgeKind.LEAN -> tr(
             "平均电耗 %s",
             "Average consumption %s",
@@ -160,6 +185,96 @@ internal fun annualYoyKm(pct: Double?, inProgress: Boolean): String? {
             tr("比去年同期少跑 %s%%", "%s%% fewer km than last year to date", value)
         } else {
             tr("比去年少跑 %s%%", "%s%% fewer km than last year", value)
+        }
+    }
+}
+
+/**
+ * 第二页的里程类比：一整年只取一条，按年里程落入的路线区间决定。
+ *
+ * 所有基准距离都是公开可核对的近似值（上海—北京约 1,200 km、成都—拉萨约 2,100 km、
+ * G318 全程约 5,400 km、上海—北京往返约 2,400 km、中国陆地边境线约 22,000 km、赤道约 40,075 km）。
+ * 不足 100 km 不显示；倍率不出现小数点：0.85–1.15 说「刚好一圈 / 一趟」，1.35–1.65 说「一圈半 /
+ * 一个半来回」，其余四舍五入取整；不足半圈 / 半趟时说「还不到…」。整句用「差不多」而不是「约等于 / 相当于」。
+ */
+private enum class AnnualAnalogyRoute(val baseKm: Double) {
+    QINGHAI_LOOP(360.0),
+    SHANGHAI_BEIJING_ONE_WAY(1_200.0),
+    CHENGDU_LHASA(2_100.0),
+    G318_FULL(5_400.0),
+    SHANGHAI_BEIJING_ROUND_TRIP(2_400.0),
+    CHINA_LAND_BORDER(22_000.0),
+    EARTH_EQUATOR(40_075.0),
+}
+
+private fun analogyRouteFor(km: Double): AnnualAnalogyRoute? = when {
+    km < 100.0 -> null
+    km < 500.0 -> AnnualAnalogyRoute.QINGHAI_LOOP
+    km < 1_600.0 -> AnnualAnalogyRoute.SHANGHAI_BEIJING_ONE_WAY
+    km < 3_800.0 -> AnnualAnalogyRoute.CHENGDU_LHASA
+    km < 7_500.0 -> AnnualAnalogyRoute.G318_FULL
+    km < 18_000.0 -> AnnualAnalogyRoute.SHANGHAI_BEIJING_ROUND_TRIP
+    km < 28_000.0 -> AnnualAnalogyRoute.CHINA_LAND_BORDER
+    else -> AnnualAnalogyRoute.EARTH_EQUATOR
+}
+
+/**
+ * 返回该年里程对应的唯一一句类比；里程 < 100 km 或非法值返回 null（整行隐藏）。
+ */
+internal fun annualDistanceAnalogy(km: Double): String? {
+    if (!km.isFinite()) return null
+    val route = analogyRouteFor(km) ?: return null
+    val ratio = km / route.baseKm
+    val half = ratio >= 1.35 && ratio <= 1.65
+    val exact = ratio >= 0.85 && ratio <= 1.15
+    val count = ratio.roundToInt()
+    return when (route) {
+        AnnualAnalogyRoute.QINGHAI_LOOP -> when {
+            half -> tr("差不多绕青海湖一圈半", "About one and a half loops around Qinghai Lake")
+            exact -> tr("差不多刚好绕青海湖一圈", "Almost exactly one loop around Qinghai Lake")
+            count <= 0 -> tr("还不到绕青海湖一圈", "Not quite one loop around Qinghai Lake")
+            count == 1 -> tr("差不多绕青海湖一圈", "About one loop around Qinghai Lake")
+            else -> tr("差不多绕青海湖 %d 圈", "About %d loops around Qinghai Lake", count)
+        }
+        AnnualAnalogyRoute.SHANGHAI_BEIJING_ONE_WAY -> when {
+            half -> tr("差不多跑了一个半上海到北京", "About one and a half Shanghai–Beijing runs")
+            count <= 0 -> tr("还不到一趟上海到北京", "Not quite one Shanghai–Beijing trip")
+            count == 1 -> tr("差不多从上海开到了北京", "About the drive from Shanghai to Beijing")
+            else -> tr("差不多从上海开到北京 %d 趟", "About %d drives from Shanghai to Beijing", count)
+        }
+        AnnualAnalogyRoute.CHENGDU_LHASA -> when {
+            half -> tr("差不多跑了一个半成都到拉萨", "About one and a half drives from Chengdu to Lhasa")
+            count <= 0 -> tr("还不到一趟成都到拉萨", "Not quite one drive from Chengdu to Lhasa")
+            count == 1 -> tr("差不多从成都开到了拉萨", "About the drive from Chengdu to Lhasa")
+            else -> tr("差不多从成都开到拉萨 %d 趟", "About %d drives from Chengdu to Lhasa", count)
+        }
+        AnnualAnalogyRoute.G318_FULL -> when {
+            half -> tr("差不多把 G318 全程走了一趟半", "About one and a half full runs of G318")
+            exact -> tr("差不多刚好走完了整条 G318", "Almost exactly the whole length of G318")
+            count <= 0 -> tr("还不到走完 G318 全程", "Not quite the whole length of G318")
+            count == 1 -> tr("差不多走完了整条 G318", "About the whole length of G318")
+            else -> tr("差不多把 G318 全程走了 %d 趟", "About %d full runs of G318", count)
+        }
+        AnnualAnalogyRoute.SHANGHAI_BEIJING_ROUND_TRIP -> when {
+            half -> tr("差不多在上海和北京之间跑了一个半来回", "About one and a half Shanghai–Beijing round trips")
+            exact -> tr("差不多刚好在上海和北京之间打了个来回", "Almost exactly one Shanghai–Beijing round trip")
+            count <= 0 -> tr("还不到在上海和北京之间打个来回", "Not quite one Shanghai–Beijing round trip")
+            count == 1 -> tr("差不多在上海和北京之间打了个来回", "About one Shanghai–Beijing round trip")
+            else -> tr("差不多在上海和北京之间来回 %d 趟", "About %d Shanghai–Beijing round trips", count)
+        }
+        AnnualAnalogyRoute.CHINA_LAND_BORDER -> when {
+            half -> tr("差不多沿中国陆地边境线走了一圈半", "About one and a half laps of China's land border")
+            exact -> tr("差不多刚好沿中国陆地边境线走了一圈", "Almost exactly one lap of China's land border")
+            count <= 0 -> tr("还不到沿中国陆地边境线走一圈", "Not quite one lap of China's land border")
+            count == 1 -> tr("差不多沿中国陆地边境线走了一圈", "About one lap of China's land border")
+            else -> tr("差不多沿中国陆地边境线走了 %d 圈", "About %d laps of China's land border", count)
+        }
+        AnnualAnalogyRoute.EARTH_EQUATOR -> when {
+            half -> tr("差不多绕地球赤道一圈半", "About one and a half laps around the Earth's equator")
+            exact -> tr("差不多刚好绕地球赤道一圈", "Almost exactly one lap around the Earth's equator")
+            count <= 0 -> tr("还不到绕地球赤道一圈", "Not quite one lap around the Earth's equator")
+            count == 1 -> tr("差不多绕地球赤道一圈", "About one lap around the Earth's equator")
+            else -> tr("差不多绕地球赤道 %d 圈", "About %d laps around the Earth's equator", count)
         }
     }
 }
