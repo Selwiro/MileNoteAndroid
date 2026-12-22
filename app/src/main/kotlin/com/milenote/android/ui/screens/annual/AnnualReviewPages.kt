@@ -810,7 +810,7 @@ private fun AnnualSingleEnergyPage(
                     modifier = Modifier
                         .width(108.dp)
                         // 有优惠段时与右列大致等高、上下沿对齐；无优惠时维持原来的 300dp。
-                        .height(if (flow.discount > 0.0) 344.dp else 300.dp)
+                        .height(if (flow.discount > 0.0) 316.dp else 300.dp)
                         .clip(RoundedCornerShape(32.dp))
                         .background(Color(0xFF121215))
                         .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(32.dp)),
@@ -882,21 +882,24 @@ private fun AnnualSingleEnergyPage(
                         color = AnnualSub,
                         fontSize = 12.5.sp,
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = when {
-                            rate == null -> tr(
-                                "还没有满%s区间",
-                                "No full-%s span yet",
-                                if (electric) tr("电", "charge") else tr("箱", "tank"),
-                            )
-                            flow.rateIsEstimate -> tr("估算 · 依据累计充电量", "Estimate from cumulative energy")
-                            flow.intervals > 0 -> tr("%d 段满%s区间", "%d full-%s spans", flow.intervals, if (electric) tr("电", "charge") else tr("箱", "tank"))
-                            else -> ""
-                        },
-                        color = AnnualDim,
-                        fontSize = 11.5.sp,
-                    )
+                    // 不再显示「N 段满箱 / 满电区间」；只有无值或估算时才保留提示。
+                    val rateCaption = when {
+                        rate == null -> tr(
+                            "还没有满%s区间",
+                            "No full-%s span yet",
+                            if (electric) tr("电", "charge") else tr("箱", "tank"),
+                        )
+                        flow.rateIsEstimate -> tr("估算 · 依据累计充电量", "Estimate from cumulative energy")
+                        else -> null
+                    }
+                    if (rateCaption != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = rateCaption,
+                            color = AnnualDim,
+                            fontSize = 11.5.sp,
+                        )
+                    }
                     Spacer(Modifier.height(14.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.09f)))
                     Spacer(Modifier.height(12.dp))
@@ -931,9 +934,9 @@ private fun AnnualSingleEnergyPage(
                             fontWeight = FontWeight.Light,
                         )
                     }
-                    // 优惠不再单独做横向圆角条：作为右列最后一段大字，与左边的纵向液位管并排。
+                    // 优惠按本页其他数据行的样式排在右列末尾：暗色小标签 + 23sp Light 金额，不用琥珀强调。
                     if (flow.discount > 0.0) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         AnnualSavingsInline(
                             label = if (electric) {
                                 tr("全年充电优惠", "Charging discounts")
@@ -984,9 +987,8 @@ private fun AnnualSingleEnergyPage(
 }
 
 /**
- * 能源页的「省钱」不再单独套横向圆角条：和右列其他数据共用同一栏，
- * 仅用一小段暖琥珀短线 + 标签 + 32sp 金额，避免与左侧纵向液位管形成两个互相别扭的圆角矩形。
- * 只在优惠合计 > 0 时出现，不编造「已省 0 元」。
+ * 和右列「全年一共加油」「平均每公里花销」同款：暗色小标签 + 23sp Light 金额。
+ * 不另加短线、底色或琥珀高亮；只在优惠合计 > 0 时出现，不编造「已省 0 元」。
  */
 @Composable
 private fun AnnualSavingsInline(
@@ -995,42 +997,22 @@ private fun AnnualSavingsInline(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(12.dp)
-                    .height(1.5.dp)
-                    .background(AnnualAmber),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                color = AnnualAmber.copy(alpha = 0.92f),
-                fontSize = 12.5.sp,
-                letterSpacing = 1.0.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = Units.currencySymbol,
-                color = AnnualAmber,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 3.dp),
-            )
-            Text(
-                text = Format.money(saved),
-                color = AnnualAmber,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Light,
-                lineHeight = 34.sp,
-                maxLines = 1,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
-        }
+        Text(
+            text = label,
+            color = AnnualDim,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "${Units.currencySymbol}${Format.money(saved)}",
+            color = AnnualInk,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Light,
+            lineHeight = 26.sp,
+            maxLines = 1,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
     }
 }
 
@@ -1184,48 +1166,29 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                                 Spacer(Modifier.height(10.dp))
                             }
                             if (totalDiscount > 0.0) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .width(12.dp)
-                                                .height(1.5.dp)
-                                                .background(AnnualAmber),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = savingsLabel,
-                                            color = AnnualAmber.copy(alpha = 0.92f),
-                                            fontSize = 12.5.sp,
-                                            letterSpacing = 1.0.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Row(verticalAlignment = Alignment.Bottom) {
-                                        Text(
-                                            text = Units.currencySymbol,
-                                            color = AnnualAmber,
-                                            fontSize = 19.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(bottom = 3.dp),
-                                        )
-                                        Text(
-                                            text = Format.money(totalDiscount),
-                                            color = AnnualAmber,
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.Light,
-                                            lineHeight = 34.sp,
-                                            maxLines = 1,
-                                            style = TextStyle(fontFeatureSettings = "tnum"),
-                                        )
-                                    }
+                                Text(
+                                    text = savingsLabel,
+                                    color = AnnualDim,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 1.1.sp,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = Units.currencySymbol,
+                                        color = AnnualSub,
+                                        fontSize = 14.5.sp,
+                                        modifier = Modifier.padding(bottom = 4.dp),
+                                    )
+                                    Text(
+                                        text = Format.money(totalDiscount),
+                                        color = AnnualInk,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Light,
+                                        lineHeight = 26.sp,
+                                        maxLines = 1,
+                                        style = TextStyle(fontFeatureSettings = "tnum"),
+                                    )
                                 }
                             }
                         }
