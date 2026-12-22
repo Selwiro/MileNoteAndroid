@@ -502,28 +502,28 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
             Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     ChapterLabel("01", tr("年度行车纪念册", "Annual driving journal"))
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = tr("与「%s」\n走过的 %d", "With “%s”\nyour %d in motion", name, data.year),
                         color = Color.Unspecified,
                         fontSize = 40.sp,
                         fontWeight = FontWeight.Normal,
                         letterSpacing = 0.2.sp,
-                        lineHeight = 49.sp,
+                        lineHeight = 46.sp,
                         style = TextStyle(
                             brush = AnnualMetalBrush,
                             fontFamily = FontFamily.Serif,
                         ),
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                     CoverDivider()
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = annualReviewOpening(data, Today.current.year),
                         color = AnnualBody,
                         fontFamily = FontFamily.Serif,
                         fontSize = 18.5.sp,
-                        lineHeight = 30.sp,
+                        lineHeight = 28.sp,
                         letterSpacing = 0.2.sp,
                         modifier = Modifier.widthIn(max = 304.dp),
                     )
@@ -539,7 +539,7 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
             Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
                 AnnualCoverPlate(data = data, companionDays = companionDays, active = active)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Reveal(active = active, delayMillis = 230, modifier = Modifier.fillMaxWidth()) {
                 AnnualSwipeHint()
             }
@@ -591,9 +591,12 @@ private fun AnnualCoverStage(
     active: Boolean,
 ) {
     val glyphSize = 168
+    // 168sp 的年份字在 1.0× 下实测行盒约 197dp；给声波留 6 + 24dp。字号放大时舞台同步加高，
+    // 声波不会被挤出；2.0× 起页面本身已走纵向滚动。
+    val stageHeight = 228.dp + 197.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     val enter = settleProgress(active = active, durationMillis = 900)
     Box(
-        Modifier.fillMaxWidth().height(202.dp),
+        Modifier.fillMaxWidth().height(stageHeight),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -615,7 +618,7 @@ private fun AnnualCoverStage(
                     alpha = 0.16f,
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             CoverWaveBand(active = active, lateStart = 180)
         }
     }
