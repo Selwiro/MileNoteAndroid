@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +79,9 @@ internal val LocalAnnualPageOffset = compositionLocalOf { 0f }
 
 /** +1 往下一页（手指向左），-1 往上一页。用来区分「正在离开」和「正在进入」。 */
 internal val LocalAnnualPageDirection = compositionLocalOf { 1f }
+
+/** 该页已经吸附落定（供章节短线等「落定后」的小动效使用）。 */
+internal val LocalAnnualPageSettled = compositionLocalOf { true }
 
 @Composable
 internal fun AnnualReviewPageContent(
@@ -415,6 +420,8 @@ private fun ChapterLabel(
     accent: Color = AnnualAmber,
     contentColor: Color = AnnualSub,
 ) {
+    val settled = LocalAnnualPageSettled.current
+    val line = settleProgress(active = settled, durationMillis = 420)
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = index,
@@ -428,9 +435,9 @@ private fun ChapterLabel(
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .width(18.dp)
+                .width(18.dp * line)
                 .height(1.dp)
-                .background(accent.copy(alpha = 0.7f)),
+                .background(accent.copy(alpha = 0.7f * line)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -605,12 +612,16 @@ private fun AnnualCoverStage(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.graphicsLayer {
-                    alpha = enter
-                    val s = 0.94f + 0.06f * enter
-                    scaleX = s
-                    scaleY = s
-                },
+                Modifier
+                    .graphicsLayer {
+                        alpha = enter
+                        val s = 0.94f + 0.06f * enter
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .drawWithContent {
+                        clipRect(right = size.width * enter) { this@drawWithContent.drawContent() }
+                    },
             ) {
                 MonumentText(
                     text = String.format(Locale.ROOT, "%02d", data.year % 100),
@@ -2552,6 +2563,7 @@ private fun PersonaMedallion(
     val resolvedDiameter = diameter ?: if (fontScale >= 1.5f) 300.dp else 266.dp
     val enter = settleProgress(active = active, delayMillis = 100, durationMillis = 600)
     val ring = settleProgress(active = active, delayMillis = 260, durationMillis = 900)
+    val shimmer = settleProgress(active = active, delayMillis = 520, durationMillis = 700)
     val titleSize = when {
         I18n.english && fontScale >= 1.5f -> 23.sp
         I18n.english -> 26.sp
@@ -2634,6 +2646,23 @@ private fun PersonaMedallion(
                 radius = orbit,
                 style = Stroke(width = 1.dp.toPx()),
             )
+            // 金属面扫光只走一遍：在圆盘内擦过一条斜向的窄亮带。
+            if (shimmer < 1f) {
+                val diagonal = (size.width + size.height) * 1.4f
+                val x = -diagonal + diagonal * shimmer
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.10f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(x, 0f),
+                        end = Offset(x + size.width * 0.38f, size.height),
+                    ),
+                    radius = discRadius,
+                )
+            }
             // 冷 / 暖两段弧，像表盘的昼夜刻度。
             drawArc(
                 color = AnnualGlacier.copy(alpha = 0.8f),

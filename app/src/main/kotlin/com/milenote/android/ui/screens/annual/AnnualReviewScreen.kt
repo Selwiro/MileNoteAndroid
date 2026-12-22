@@ -303,6 +303,7 @@ private fun AnnualReviewContent(
                     CompositionLocalProvider(
                         LocalAnnualPageOffset provides pageOffset,
                         LocalAnnualPageDirection provides direction,
+                        LocalAnnualPageSettled provides settled,
                     ) {
                         AnnualReviewPageContent(
                             page = page,
