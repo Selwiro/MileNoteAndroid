@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,7 +24,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,7 +58,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -79,7 +76,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Locale
 
 internal val AnnualBg = Color(0xFF0D0D0F)
 internal val AnnualPanel = Color(0xFF16161A)
@@ -128,13 +124,12 @@ fun AnnualReviewScreen(
         )
         return
     }
-    AnnualReviewContent(data = data, onBack = onBack)
+    AnnualReviewContent(data = data)
 }
 
 @Composable
 private fun AnnualReviewContent(
     data: AnnualReviewData,
-    onBack: () -> Unit,
 ) {
     val pages = remember(data) { annualReviewPages(data) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
@@ -265,84 +260,68 @@ private fun AnnualReviewContent(
             }
         }
 
-        Column(Modifier.fillMaxSize()) {
-            AnnualHeader(
-                name = annualVehicleName(data.name),
-                onBack = onBack,
-                onQuickExport = { goTo(pages.lastIndex) },
-                onReplay = { goTo(0) },
-            )
-
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                VerticalPager(
+        Box(Modifier.fillMaxSize()) {
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                pageSpacing = 0.dp,
+                flingBehavior = PagerDefaults.flingBehavior(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 1,
-                    pageSpacing = 0.dp,
-                    flingBehavior = PagerDefaults.flingBehavior(
-                        state = pagerState,
-                        pagerSnapDistance = PagerSnapDistance.atMost(1),
-                        snapPositionalThreshold = 0.08f,
-                    ),
-                ) { index ->
-                    val page = pages[index]
-                    val active = pagerState.currentPage == index
-                    val pagePosition = kotlin.math.abs(
-                        (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction,
-                    ).coerceIn(0f, 1f)
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayerScale(pagePosition),
-                    ) {
-                        AnnualReviewPageContent(
-                            page = page,
-                            data = data,
-                            active = active,
-                            selectedMonth = selectedMonth,
-                            onSelectMonth = { selectedMonth = it },
-                            posterPreview = posterPreview,
-                            posterDark = posterDark,
-                            privacy = privacy,
-                            onSkin = { posterDark = it },
-                            onPrivacy = { privacy = it },
-                            onSavePoster = ::savePoster,
-                            onSharePoster = ::sharePoster,
-                        )
-                    }
-                }
-
-                // 左右边缘 32dp 轻点翻页（只覆盖 pager 区域，不挡顶栏 / 底栏）。
-                if (pagerState.currentPage > 0) {
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxHeight()
-                            .width(32.dp)
-                            .clickableWithoutIndication(tr("上一页", "Previous page")) {
-                                goTo(pagerState.currentPage - 1)
-                            },
-                    )
-                }
-                if (pagerState.currentPage < pages.lastIndex) {
-                    Box(
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .width(32.dp)
-                            .clickableWithoutIndication(tr("下一页", "Next page")) {
-                                goTo(pagerState.currentPage + 1)
-                            },
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                    snapPositionalThreshold = 0.08f,
+                ),
+            ) { index ->
+                val page = pages[index]
+                val active = pagerState.currentPage == index
+                val pagePosition = kotlin.math.abs(
+                    (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction,
+                ).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayerScale(pagePosition),
+                ) {
+                    AnnualReviewPageContent(
+                        page = page,
+                        data = data,
+                        active = active,
+                        selectedMonth = selectedMonth,
+                        onSelectMonth = { selectedMonth = it },
+                        posterPreview = posterPreview,
+                        posterDark = posterDark,
+                        privacy = privacy,
+                        onSkin = { posterDark = it },
+                        onPrivacy = { privacy = it },
+                        onSavePoster = ::savePoster,
+                        onSharePoster = ::sharePoster,
                     )
                 }
             }
 
-            AnnualFooter(
-                currentPage = pagerState.currentPage,
-                pageCount = pages.size,
-                onNext = { goTo(if (pagerState.currentPage >= pages.lastIndex) 0 else pagerState.currentPage + 1) },
-                atEnd = pagerState.currentPage >= pages.lastIndex,
-            )
+            // 左右边缘 32dp 轻点翻页：全屏时仍可单手切换上一页 / 下一页。
+            if (pagerState.currentPage > 0) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(32.dp)
+                        .clickableWithoutIndication(tr("上一页", "Previous page")) {
+                            goTo(pagerState.currentPage - 1)
+                        },
+                )
+            }
+            if (pagerState.currentPage < pages.lastIndex) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(32.dp)
+                        .clickableWithoutIndication(tr("下一页", "Next page")) {
+                            goTo(pagerState.currentPage + 1)
+                        },
+                )
+            }
         }
 
         toast?.let { message ->
@@ -351,7 +330,7 @@ private fun AnnualReviewContent(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 28.dp)
-                    .padding(bottom = 72.dp),
+                    .padding(bottom = 28.dp),
                 shape = RoundedCornerShape(50),
                 color = Color(0xFF1F1F24),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
@@ -386,117 +365,6 @@ private fun Modifier.clickableWithoutIndication(
 ): Modifier = this
     .semantics { contentDescription = label }
     .clickable(onClickLabel = label, onClick = onClick)
-
-@Composable
-private fun AnnualHeader(
-    name: String,
-    onBack: () -> Unit,
-    onQuickExport: () -> Unit,
-    onReplay: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(AnnualBg)
-            .statusBarsPadding()
-            .padding(top = 6.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = MileNoteIcons.Back,
-                    contentDescription = tr("返回", "Back"),
-                    tint = AnnualSub,
-                    modifier = Modifier.size(21.dp),
-                )
-            }
-            Spacer(Modifier.width(2.dp))
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .background(AnnualAmber, CircleShape),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = name,
-                color = Color(0xFFD3D3D8),
-                fontSize = 13.5.sp,
-                letterSpacing = 1.2.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onQuickExport) {
-                Icon(
-                    imageVector = MileNoteIcons.Forward,
-                    contentDescription = tr("直达年度手账", "Jump to the annual journal"),
-                    tint = AnnualSub,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            IconButton(onClick = onReplay) {
-                Icon(
-                    imageVector = MileNoteIcons.Refresh,
-                    contentDescription = tr("从头再看", "Start again"),
-                    tint = AnnualSub,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnnualFooter(
-    currentPage: Int,
-    pageCount: Int,
-    onNext: () -> Unit,
-    atEnd: Boolean,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(AnnualBg)
-            .navigationBarsPadding()
-            .padding(start = 10.dp, end = 20.dp, top = 2.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = String.format(Locale.ROOT, "%02d / %02d", currentPage + 1, pageCount),
-            color = AnnualDim,
-            fontSize = 12.5.sp,
-            letterSpacing = 1.8.sp,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Surface(
-            onClick = onNext,
-            shape = CircleShape,
-            color = Color.White.copy(alpha = 0.06f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (atEnd) tr("再看一遍", "Read again") else tr("下一页", "Next"),
-                    color = Color(0xFFE0E0E4),
-                    fontSize = 12.5.sp,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("→", color = AnnualAmber, fontSize = 14.5.sp)
-            }
-        }
-    }
-}
 
 @Composable
 private fun AnnualFallback(

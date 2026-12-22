@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.milenote.android.domain.calc.AnnualCare
@@ -61,6 +62,31 @@ import kotlin.math.sin
 internal val AnnualMetalBrush = Brush.verticalGradient(
     listOf(Color(0xFFF5F5F3), Color(0xFFC8C8D0), Color(0xFF7D7D87)),
 )
+
+/**
+ * 全屏页的纵向分配：整组内容居中但略偏上，页首比页尾克制一点。
+ *
+ * 剩余高度按「页首 0.5 : 组间 1 : 页尾 1」分；字号放大导致内容超出时剩余为 0，
+ * 自动退回从顶部开始的正常滚动。
+ */
+private object AnnualPageArrangement : Arrangement.Vertical {
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        outPositions: IntArray,
+    ) {
+        if (sizes.isEmpty()) return
+        val remaining = (totalSize - sizes.sum()).coerceAtLeast(0)
+        val gaps = sizes.size + 1
+        val totalWeight = 0.5f + (gaps - 2) * 1f + 1f
+        var y = remaining * 0.5f / totalWeight
+        for (i in sizes.indices) {
+            outPositions[i] = y.roundToInt()
+            y += sizes[i]
+            y += remaining / totalWeight
+        }
+    }
+}
 
 @Composable
 internal fun AnnualReviewPageContent(
@@ -167,9 +193,14 @@ private fun AnnualScrollPage(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = viewport)
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 8.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    // 全屏沉浸：背景与星点铺到屏幕边缘，内容只在安全区内留白。
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 26.dp)
+                    .padding(top = 20.dp, bottom = 22.dp),
+                // 全屏后不要把所有内容顶在上下两端（会留下大洞），也不要悬在正中；
+                // 用略偏上的居中分配，字号放大时剩余为 0，自动从顶部开始滚动。
+                verticalArrangement = AnnualPageArrangement,
             ) {
                 content()
             }
@@ -381,11 +412,11 @@ internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
                             "Every fill-up, charge and service of this year has stayed quietly on your phone.",
                         )
                     },
-                    color = AnnualSub,
+                    color = AnnualBody,
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 14.5.sp,
-                    lineHeight = 21.sp,
-                    modifier = Modifier.widthIn(max = 270.dp),
+                    fontSize = 17.5.sp,
+                    lineHeight = 27.sp,
+                    modifier = Modifier.widthIn(max = 292.dp),
                 )
                 Spacer(Modifier.height(16.dp))
             }
@@ -544,9 +575,10 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
         showLines = true,
         decoration = {
             Canvas(Modifier.fillMaxSize()) {
-                val cx = size.width * 0.80f
-                val cy = size.height * 0.30f
-                val outer = size.width * 0.40f
+                // 全屏后内容组在屏幕中部，弧表随之下移并靠右，避免刻度压到里程数字 / 同比胶囊。
+                val cx = size.width * 0.88f
+                val cy = size.height * 0.42f
+                val outer = size.width * 0.34f
                 val inner = outer - 9.dp.toPx()
                 for (i in 0..35) {
                     val angle = Math.toRadians(145.0 + i * 230.0 / 35.0)
@@ -624,7 +656,8 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
         }
 
         Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.widthIn(max = 250.dp)) {
+            // 给右侧仪表弧留出净宽：大字号时提前折行，不压到刻度。
+            Column(modifier = Modifier.widthIn(max = 190.dp)) {
                 Box(
                     Modifier
                         .width(24.dp)
@@ -916,6 +949,17 @@ private fun AnnualSingleEnergyPage(
             Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
                 Spacer(Modifier.height(10.dp))
+                if (flow.discount > 0.0) {
+                    AnnualSavingsStrip(
+                        label = if (electric) {
+                            tr("全年充电优惠", "Charging discounts")
+                        } else {
+                            tr("全年加油优惠", "Fuel discounts")
+                        },
+                        saved = flow.discount,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 if (priceRange != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -925,19 +969,6 @@ private fun AnnualSingleEnergyPage(
                         Text(tr("最低与最高单价", "Lowest–highest unit price"), color = AnnualDim, fontSize = 11.5.sp)
                         Text(priceRange, color = Color(0xFFD0D0D6), fontSize = 12.5.sp, style = TextStyle(fontFeatureSettings = "tnum"))
                     }
-                }
-                if (flow.discount > 0.0) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = tr(
-                            "全年加油优惠 省下 %s%s",
-                            "Fuel discounts saved %s%s",
-                            Units.currencySymbol,
-                            Format.fmt(flow.discount),
-                        ),
-                        color = AnnualAmber,
-                        fontSize = 12.5.sp,
-                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -957,6 +988,67 @@ private fun AnnualSingleEnergyPage(
                     lineHeight = 14.sp,
                 )
             }
+        }
+    }
+}
+
+/**
+ * 能源页的「省钱」高亮条：金额用 34sp 暖琥珀大字，一眼能把全年优惠看明白。
+ * 只在优惠合计 > 0 时出现，不编造「已省 0 元」。
+ */
+@Composable
+private fun AnnualSavingsStrip(
+    label: String,
+    saved: Double,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0x2AE09153), Color(0x0FE09153)),
+                ),
+            )
+            .border(1.dp, AnnualAmber.copy(alpha = 0.28f), shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = AnnualAmber.copy(alpha = 0.9f),
+                fontSize = 12.5.sp,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = tr("实打实省下", "Actually saved"),
+                color = AnnualSub,
+                fontSize = 13.5.sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = Units.currencySymbol,
+                color = AnnualAmber,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+            Text(
+                text = Format.money(saved),
+                color = AnnualAmber,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Light,
+                lineHeight = 36.sp,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }
@@ -1042,6 +1134,21 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
         Reveal(active = active, delayMillis = 230, modifier = Modifier.fillMaxWidth()) {
             Column {
                 val perKm = data.energyCostPerKm
+                val fuelDiscount = fuel.discount
+                val electricDiscount = electric.discount
+                val totalDiscount = fuelDiscount + electricDiscount
+                if (totalDiscount > 0.0) {
+                    AnnualSavingsStrip(
+                        label = when {
+                            fuelDiscount > 0.0 && electricDiscount > 0.0 ->
+                                tr("全年加油 + 充电优惠", "Fuel + charging discounts")
+                            fuelDiscount > 0.0 -> tr("全年加油优惠", "Fuel discounts")
+                            else -> tr("全年充电优惠", "Charging discounts")
+                        },
+                        saved = totalDiscount,
+                    )
+                    if (perKm != null) Spacer(Modifier.height(10.dp))
+                }
                 if (perKm != null) {
                     AluminumPlate(modifier = Modifier.fillMaxWidth(), padding = 16.dp) {
                         Row(
@@ -1500,7 +1607,14 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
     AnnualScrollPage(active = active) {
         Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(top = 8.dp)) {
-                DimLabel(tr("照料与常去的地方", "Care and favourite stops"))
+                DimLabel(
+                    when {
+                        care != null && location != null ->
+                            tr("照料与常去的地方", "Care and favourite stops")
+                        care != null -> tr("这一年的照料", "Care this year")
+                        else -> tr("这一年的足迹", "This year's stops")
+                    },
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (care != null) {
@@ -1521,11 +1635,24 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
 
         Reveal(active = active, delayMillis = 240, modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = tr(
-                    "养护与到访数字只统计 %d 年本机记录里填写过的次数。",
-                    "Care and visits count only what was recorded locally in %d.",
-                    data.year,
-                ),
+                text = when {
+                    care != null && location != null -> tr(
+                        "养护与到访数字只统计 %d 年本机记录里填写过的次数。",
+                        "Care and visits count only what was recorded locally in %d.",
+                        data.year,
+                    )
+                    // 有养护、没有地点：地点模块整块隐藏，不留「暂无」占位，脚注也只讲养护。
+                    care != null -> tr(
+                        "养护次数与花费只统计 %d 年本机记录里填写过的内容。",
+                        "Care visits and spending count only what was entered locally in %d.",
+                        data.year,
+                    )
+                    else -> tr(
+                        "到访次数只统计 %d 年本机记录里填写过的地点。",
+                        "Visits count only the places recorded locally in %d.",
+                        data.year,
+                    )
+                },
                 color = AnnualFaint,
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
