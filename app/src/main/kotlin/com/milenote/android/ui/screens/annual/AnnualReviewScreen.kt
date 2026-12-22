@@ -264,7 +264,15 @@ private fun AnnualReviewContent(
     fun goTo(index: Int) {
         val target = index.coerceIn(0, pages.lastIndex)
         if (target != pagerState.currentPage) {
-            scope.launch { pagerState.animateScrollToPage(target) }
+            scope.launch {
+                pagerState.animateScrollToPage(
+                    page = target,
+                    animationSpec = tween(
+                        durationMillis = 560,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+                    ),
+                )
+            }
         }
     }
 
@@ -307,10 +315,10 @@ private fun AnnualReviewContent(
                 flingBehavior = PagerDefaults.flingBehavior(
                     state = pagerState,
                     pagerSnapDistance = PagerSnapDistance.atMost(1),
-                    snapAnimationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = 260f,
-                        visibilityThreshold = 1f,
+                    // 比以前慢一档的吸附：展开 / 退场都走同一条 560ms 缓出曲线，手一松不会「啪」地到位。
+                    snapAnimationSpec = tween(
+                        durationMillis = 560,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
                     ),
                     snapPositionalThreshold = 0.055f,
                 ),
