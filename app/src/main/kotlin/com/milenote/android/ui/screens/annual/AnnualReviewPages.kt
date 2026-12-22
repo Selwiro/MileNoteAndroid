@@ -2,6 +2,10 @@ package com.milenote.android.ui.screens.annual
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -29,10 +33,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +59,7 @@ import com.milenote.android.i18n.DataLabels
 import com.milenote.android.i18n.I18n
 import com.milenote.android.i18n.Units
 import com.milenote.android.i18n.tr
+import com.milenote.android.ui.Today
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -64,33 +72,11 @@ internal val AnnualMetalBrush = Brush.verticalGradient(
     listOf(Color(0xFFFFFCF5), Color(0xFFE9DCCB), Color(0xFFA89885)),
 )
 
-/** -1..1 的翻页进度；0 为当前页。背景层用它做比前景更慢的反向视差。 */
+/** -1..1 的翻页进度；0 为当前页。reveal / 位移都从它来，背景不再读它。 */
 internal val LocalAnnualPageOffset = compositionLocalOf { 0f }
 
-/**
- * 全屏页的纵向分配：整组内容居中但略偏上，页首比页尾克制一点。
- *
- * 剩余高度按「页首 0.5 : 组间 1 : 页尾 1」分；字号放大导致内容超出时剩余为 0，
- * 自动退回从顶部开始的正常滚动。
- */
-private object AnnualPageArrangement : Arrangement.Vertical {
-    override fun Density.arrange(
-        totalSize: Int,
-        sizes: IntArray,
-        outPositions: IntArray,
-    ) {
-        if (sizes.isEmpty()) return
-        val remaining = (totalSize - sizes.sum()).coerceAtLeast(0)
-        val gaps = sizes.size + 1
-        val totalWeight = 0.5f + (gaps - 2) * 1f + 1f
-        var y = remaining * 0.5f / totalWeight
-        for (i in sizes.indices) {
-            outPositions[i] = y.roundToInt()
-            y += sizes[i]
-            y += remaining / totalWeight
-        }
-    }
-}
+/** +1 往下一页（手指向左），-1 往上一页。用来区分「正在离开」和「正在进入」。 */
+internal val LocalAnnualPageDirection = compositionLocalOf { 1f }
 
 @Composable
 internal fun AnnualReviewPageContent(
@@ -100,9 +86,7 @@ internal fun AnnualReviewPageContent(
     selectedMonth: Int,
     onSelectMonth: (Int) -> Unit,
     posterPreview: ImageBitmap?,
-    posterDark: Boolean,
     privacy: Boolean,
-    onSkin: (Boolean) -> Unit,
     onPrivacy: (Boolean) -> Unit,
     onSavePoster: () -> Unit,
     onSharePoster: () -> Unit,
@@ -118,9 +102,7 @@ internal fun AnnualReviewPageContent(
             data = data,
             active = active,
             preview = posterPreview,
-            dark = posterDark,
             privacy = privacy,
-            onSkin = onSkin,
             onPrivacy = onPrivacy,
             onSave = onSavePoster,
             onShare = onSharePoster,
@@ -134,21 +116,11 @@ internal fun AnnualReviewPageContent(
 
 /**
  * 午夜墨蓝底：右上冰青极光、左下黄铜余温、极淡横向刻线 + 固定星尘。
- * 背景层按翻页进度反向移动并略放大，和外层页面的滑动形成视差。
+ * 只在 AnnualReviewContent 根节点画一次，翻页全程不动。
  */
 @Composable
 internal fun AnnualBackdrop(showLines: Boolean = false, modifier: Modifier = Modifier) {
-    val pageOffset = LocalAnnualPageOffset.current
-    Canvas(
-        modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val raw = pageOffset.coerceIn(-1f, 1f)
-                translationY = raw * 54.dp.toPx()
-                scaleX = 1.14f
-                scaleY = 1.14f
-            },
-    ) {
+    Canvas(modifier.fillMaxSize()) {
         drawRect(AnnualBg)
         // 由午夜蓝向近黑的两端压低，让中间内容浮起来。
         drawRect(
@@ -213,43 +185,73 @@ internal fun AnnualBackdrop(showLines: Boolean = false, modifier: Modifier = Mod
 }
 
 /**
- * 每一页的滚动容器：正常字号下页高铺满（内容两端对齐），字号放大时可以向下滚动，
- * 正文不会被裁掉。上下滑翻页由外层 VerticalPager 接管，内层到边后自然交接。
+ * 一页的三段式：顶锚（贴顶） + 弹性中段（主视觉） + 底锚（贴底）。
+ *
+ * 正常字号下章页眉从安全区顶 24dp 开始，最后一块的下沿贴安全区底 20dp；
+ * 两者之间的高度全部交给阶段内容（不是空白占位）。字号放大到 1.3× / 2.0×
+ * 或屏幕较矮时，切回从顶部开始的纵向滚动 + 固定间距，内容不被压缩、不裁字。
+ * 不再把剩余高度按比例分给块与块之间——那是大面积空白的根因。
  */
 @Composable
-private fun AnnualScrollPage(
-    active: Boolean,
-    showLines: Boolean = false,
+private fun AnnualPageFrame(
     decoration: @Composable BoxScope.() -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
+    top: @Composable ColumnScope.() -> Unit,
+    stage: @Composable (Dp?) -> Unit,
+    bottom: @Composable ColumnScope.() -> Unit,
 ) {
+    val pageOffset = LocalAnnualPageOffset.current
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        AnnualBackdrop(showLines)
-        decoration()
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val viewport = maxHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewport)
-                    // 全屏沉浸：背景与星点铺到屏幕边缘，内容只在安全区内留白。
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 20.dp, bottom = 22.dp),
-                // 全屏后不要把所有内容顶在上下两端（会留下大洞），也不要悬在正中；
-                // 用略偏上的居中分配，字号放大时剩余为 0，自动从顶部开始滚动。
-                verticalArrangement = AnnualPageArrangement,
-            ) {
-                content()
+        // 页内幽灵字等装饰随页面淡入淡出，但不滑走（背景已经固定在根节点）。
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = (1f - abs(pageOffset)).coerceIn(0f, 1f)
+            },
+        ) { decoration() }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp),
+        ) {
+            val stacked = LocalDensity.current.fontScale >= 1.5f || maxHeight < 720.dp
+            if (!stacked) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = 24.dp, bottom = 20.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth()) { top() }
+                    Spacer(Modifier.height(18.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        stage(maxHeight)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Column(Modifier.fillMaxWidth()) { bottom() }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 20.dp, bottom = 22.dp),
+                ) {
+                    top()
+                    Spacer(Modifier.height(18.dp))
+                    stage(null)
+                    Spacer(Modifier.height(18.dp))
+                    bottom()
+                }
             }
         }
     }
-    // active 只是给页面内容的入场动效用的；这里保留参数，供调用方的 Reveal 使用。
-    if (active) Unit
 }
 
+/**
+ * 页内元素的进出由横向拖拽进度驱动（不再是整页一起动，也不再用 760ms 的定时 Reveal）：
+ * 文字/卡片用「裁剪 + 从下露出」的遮罩、并带一点与翻页方向一致的位移，层与层之间错峰。
+ */
 @Composable
 private fun Reveal(
     active: Boolean,
@@ -257,31 +259,62 @@ private fun Reveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val progress = remember { Animatable(0f) }
+    val pageOffset = LocalAnnualPageOffset.current
+    val direction = LocalAnnualPageDirection.current
+    val leaving = pageOffset * direction > 0.0001f
+    val distance = abs(pageOffset).coerceIn(0f, 1f)
+    // 离开的一页到 0.55 页前退完；进入的一页从拖过 0.25 页开始露头（0.75 页外为 0）。
+    // 两条曲线接上：不会大半段里糊在一起，也不会出现两边全空的一帧。
+    val base = if (leaving) {
+        (1f - distance / 0.55f).coerceIn(0f, 1f)
+    } else {
+        ((0.75f - distance) / 0.75f).coerceIn(0f, 1f)
+    }
+    val delay = (delayMillis / 1000f).coerceIn(0f, 0.24f)
+    // 进入时从 0 开始错峰；离开时反过来（页眉先走，脚注最后走）。
+    val start = if (leaving) 0.24f - delay else delay
+    val raw = ((base - start) / (1f - start)).coerceIn(0f, 1f)
+    val progress = raw * raw * (3f - 2f * raw)
+    Box(
+        modifier
+            .clipToBounds()
+            .graphicsLayer {
+                alpha = progress
+                translationY = (1f - progress) * 12.dp.toPx()
+            },
+    ) {
+        Box(
+            Modifier.graphicsLayer {
+                translationX = -pageOffset.coerceIn(-1f, 1f) * 18.dp.toPx() * (1f - progress)
+            },
+        ) { content() }
+    }
+}
+
+/** 落定后的一次性动效进度；离开当前页 / 重新拖拽时复位，回到当前页重新播一次。 */
+@Composable
+private fun settleProgress(
+    active: Boolean,
+    delayMillis: Int = 0,
+    durationMillis: Int = 800,
+): Float {
+    val value = remember { Animatable(0f) }
     LaunchedEffect(active) {
         if (active) {
-            progress.snapTo(0f)
+            value.snapTo(0f)
             if (delayMillis > 0) delay(delayMillis.toLong())
-            progress.animateTo(
+            value.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 760,
+                    durationMillis = durationMillis,
                     easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
                 ),
             )
         } else {
-            progress.snapTo(0f)
+            value.snapTo(0f)
         }
     }
-    Box(
-        modifier.graphicsLayer {
-            alpha = progress.value
-            translationY = (1f - progress.value) * 24.dp.toPx()
-            val scale = 0.975f + 0.025f * progress.value
-            scaleX = scale
-            scaleY = scale
-        },
-    ) { content() }
+    return value.value
 }
 
 @Composable
@@ -303,9 +336,8 @@ private fun CountUp(
                     easing = CubicBezierEasing(0.2f, 1f, 0.3f, 1f),
                 ),
             )
-        } else {
-            animation.snapTo(0f)
         }
+        // else：拖拽 / 离页时保留上一次的数值，不再瞬间回到 0；回到当前页再从头滚一次。
     }
     val format = NumberFormat.getNumberInstance(Locale.US).apply {
         minimumFractionDigits = decimals
@@ -443,6 +475,7 @@ private fun MonumentText(
     text: String,
     fontSize: Int,
     modifier: Modifier = Modifier,
+    alpha: Float = 0.07f,
 ) {
     val stroke = with(LocalDensity.current) { 1.1.dp.toPx() }
     Text(
@@ -455,7 +488,7 @@ private fun MonumentText(
             fontWeight = FontWeight.Normal,
             lineHeight = fontSize.sp,
             letterSpacing = (-fontSize * 0.04f).sp,
-            color = AnnualInk.copy(alpha = 0.07f),
+            color = AnnualInk.copy(alpha = alpha),
             drawStyle = Stroke(width = stroke),
         ),
     )
@@ -469,209 +502,335 @@ private fun MonumentText(
 internal fun AnnualCoverPage(data: AnnualReviewData, active: Boolean) {
     val name = annualVehicleName(data.name)
     val companionDays = data.companionDays
-    AnnualScrollPage(
-        active = active,
-        showLines = true,
-        decoration = {
-            MonumentText(
-                text = String.format(Locale.ROOT, "%02d", data.year % 100),
-                fontSize = 196,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 26.dp, y = 4.dp)
-                    .alpha(0.9f),
-            )
-        },
-    ) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                ChapterLabel("01", tr("年度行车纪念册", "Annual driving journal"))
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = tr("与「%s」\n走过的 %d", "With “%s”\nyour %d in motion", name, data.year),
-                    color = Color.Unspecified,
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Normal,
-                    letterSpacing = 0.2.sp,
-                    lineHeight = 49.sp,
-                    style = TextStyle(
-                        brush = AnnualMetalBrush,
+    AnnualPageFrame(
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ChapterLabel("01", tr("年度行车纪念册", "Annual driving journal"))
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = tr("与「%s」\n走过的 %d", "With “%s”\nyour %d in motion", name, data.year),
+                        color = Color.Unspecified,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.2.sp,
+                        lineHeight = 49.sp,
+                        style = TextStyle(
+                            brush = AnnualMetalBrush,
+                            fontFamily = FontFamily.Serif,
+                        ),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    CoverDivider()
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = annualReviewOpening(data, Today.current.year),
+                        color = AnnualBody,
                         fontFamily = FontFamily.Serif,
+                        fontSize = 18.5.sp,
+                        lineHeight = 30.sp,
+                        letterSpacing = 0.2.sp,
+                        modifier = Modifier.widthIn(max = 304.dp),
+                    )
+                }
+            }
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
+                AnnualCoverStage(data = data, height = height, active = active)
+            }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
+                AnnualCoverPlate(data = data, companionDays = companionDays, active = active)
+            }
+            Spacer(Modifier.height(10.dp))
+            Reveal(active = active, delayMillis = 230, modifier = Modifier.fillMaxWidth()) {
+                AnnualSwipeHint()
+            }
+        },
+    )
+}
+
+/** 标题与开场句之间的黄铜渐变细线 + 中心小菱形（纯装饰）。 */
+@Composable
+private fun CoverDivider() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(20.dp)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, AnnualAmber.copy(alpha = 0.68f)),
                     ),
+                ),
+        )
+        Box(
+            Modifier
+                .padding(horizontal = 5.dp)
+                .size(4.dp)
+                .rotate(45f)
+                .background(AnnualGold),
+        )
+        Box(
+            Modifier
+                .width(20.dp)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(AnnualAmber.copy(alpha = 0.68f), Color.Transparent),
+                    ),
+                ),
+        )
+    }
+}
+
+/**
+ * 封面主视觉：现在右上角的幽灵 26 提上来做主角，铭牌里的 28 段声波带也移到这里，
+ * 随可用高度伸缩，吃掉标题 / 铭牌之间的余量。
+ */
+@Composable
+private fun AnnualCoverStage(
+    data: AnnualReviewData,
+    height: Dp?,
+    active: Boolean,
+) {
+    val stageHeight = height ?: 300.dp
+    val glyphSize = (stageHeight.value * 0.58f).coerceIn(150f, 300f).toInt()
+    val enter = settleProgress(active = active, durationMillis = 900)
+    Box(
+        Modifier.fillMaxWidth().height(stageHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.graphicsLayer {
+                    alpha = enter
+                    val s = 0.94f + 0.06f * enter
+                    scaleX = s
+                    scaleY = s
+                },
+            ) {
+                MonumentText(
+                    text = String.format(Locale.ROOT, "%02d", data.year % 100),
+                    fontSize = glyphSize,
+                    alpha = 0.16f,
                 )
-                Spacer(Modifier.height(14.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            CoverWaveBand(active = active, lateStart = 180)
+        }
+    }
+}
+
+/** 28 段声波：从中间向两边依次长出；长度沿用原铭牌里的波形。 */
+@Composable
+private fun CoverWaveBand(active: Boolean, lateStart: Int = 0) {
+    val wave = settleProgress(active = active, delayMillis = lateStart, durationMillis = 760)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        for (i in 0 until 28) {
+            val fullHeight = when {
+                i == 18 -> 22.dp
+                i in 17..19 -> 13.dp
+                i % 7 == 0 -> 12.dp
+                i % 3 == 0 -> 8.dp
+                else -> 5.dp
+            }
+            val start = abs(i - 13) / 13f * 0.38f
+            val local = ((wave - start) / 0.62f).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(fullHeight * local)
+                    .background(
+                        when {
+                            i == 18 -> AnnualAmber
+                            i in 14..22 -> AnnualGold.copy(alpha = 0.42f)
+                            i % 7 == 0 -> AnnualGlacier.copy(alpha = 0.5f)
+                            else -> AnnualInk.copy(alpha = 0.14f)
+                        },
+                        RoundedCornerShape(50),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnnualCoverPlate(
+    data: AnnualReviewData,
+    companionDays: Int?,
+    active: Boolean,
+) {
+    AluminumPlate(modifier = Modifier.fillMaxWidth(), padding = 18.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                DimLabel(annualKindLabel(data.profile))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (data.firstDate != null) {
-                        tr(
-                            "从 %s 开始，这一年每一次加油、充电与保养，都安安静静留在你的手机里。",
-                            "Since %s, every fill-up, charge and service of this year has stayed quietly on your phone.",
-                            annualDateLong(data.firstDate),
-                        )
-                    } else {
-                        tr(
-                            "这一年每一次加油、充电与保养，都安安静静留在你的手机里。",
-                            "Every fill-up, charge and service of this year has stayed quietly on your phone.",
-                        )
-                    },
-                    color = AnnualBody,
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 18.sp,
-                    lineHeight = 29.5.sp,
-                    letterSpacing = 0.2.sp,
-                    modifier = Modifier.widthIn(max = 304.dp),
+                    text = data.model.ifBlank { tr("我的年度座驾", "My ride this year") },
+                    color = AnnualInk,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 22.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(18.dp))
+            }
+            if (data.plate.isNotBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(AnnualBg.copy(alpha = 0.55f))
+                        .border(1.dp, AnnualInk.copy(alpha = 0.14f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = data.plate,
+                        color = AnnualBody,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                    )
+                }
             }
         }
-
-        Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
-            AluminumPlate(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        DimLabel(annualKindLabel(data.profile))
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = data.model.ifBlank { tr("我的年度座驾", "My ride this year") },
-                            color = AnnualInk,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Normal,
-                            lineHeight = 22.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (data.plate.isNotBlank()) {
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(AnnualBg.copy(alpha = 0.55f))
-                                .border(1.dp, AnnualInk.copy(alpha = 0.14f), RoundedCornerShape(7.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            Text(
-                                text = data.plate,
-                                color = AnnualBody,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(17.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(15.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    for (i in 0 until 28) {
-                        val height = when {
-                            i == 18 -> 14.dp
-                            i in 17..19 -> 9.dp
-                            i % 7 == 0 -> 8.dp
-                            i % 3 == 0 -> 5.dp
-                            else -> 3.dp
-                        }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(height)
-                                .background(
-                                    when {
-                                        i == 18 -> AnnualAmber
-                                        i in 14..22 -> AnnualGold.copy(alpha = 0.42f)
-                                        i % 7 == 0 -> AnnualGlacier.copy(alpha = 0.5f)
-                                        else -> AnnualInk.copy(alpha = 0.14f)
-                                    },
-                                    RoundedCornerShape(50),
-                                ),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(17.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    if (companionDays != null) {
-                        Column(Modifier.weight(1f)) {
-                            DimLabel(tr("相伴天数", "Days together"))
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                CountUp(
-                                    value = companionDays.toDouble(),
-                                    decimals = 0,
-                                    active = active,
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Serif,
-                                        fontSize = 38.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = AnnualInk,
-                                        fontFeatureSettings = "tnum",
-                                        lineHeight = 42.sp,
-                                    ),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = tr("天", "days"),
-                                    color = AnnualSub,
-                                    fontSize = 11.5.sp,
-                                    modifier = Modifier.padding(bottom = 5.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        Column(Modifier.weight(1f)) {
-                            DimLabel(tr("首笔记录", "First entry"))
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                text = annualDateMonthDay(data.firstDate).ifBlank { "—" },
-                                color = AnnualInk,
+        Spacer(Modifier.height(13.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(AnnualInk.copy(alpha = 0.1f)))
+        Spacer(Modifier.height(13.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (companionDays != null) {
+                Column(Modifier.weight(1f)) {
+                    DimLabel(tr("相伴天数", "Days together"))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        CountUp(
+                            value = companionDays.toDouble(),
+                            decimals = 0,
+                            active = active,
+                            style = TextStyle(
                                 fontFamily = FontFamily.Serif,
-                                fontSize = 27.sp,
+                                fontSize = 38.sp,
                                 fontWeight = FontWeight.Normal,
-                            )
-                        }
+                                color = AnnualInk,
+                                fontFeatureSettings = "tnum",
+                                lineHeight = 42.sp,
+                            ),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tr("天", "days"),
+                            color = AnnualSub,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
                     }
-                    Box(
-                        Modifier
-                            .padding(horizontal = 14.dp)
-                            .width(1.dp)
-                            .height(38.dp)
-                            .background(AnnualInk.copy(alpha = 0.12f)),
+                }
+            } else {
+                Column(Modifier.weight(1f)) {
+                    DimLabel(tr("首笔记录", "First entry"))
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = annualDateMonthDay(data.firstDate).ifBlank { "—" },
+                        color = AnnualInk,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Normal,
                     )
-                    Column(horizontalAlignment = Alignment.End) {
-                        DimLabel(tr("全年记账", "Entries"))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                                CountUp(
-                                    value = data.recordCount.toDouble(),
-                                    decimals = 0,
-                                    active = active,
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Serif,
-                                        fontSize = 38.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = AnnualInk,
-                                        fontFeatureSettings = "tnum",
-                                        lineHeight = 42.sp,
-                                    ),
-                                )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = tr("笔", "entries"),
-                                color = AnnualSub,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.padding(bottom = 5.dp),
-                            )
-                        }
-                    }
                 }
             }
+            Box(
+                Modifier
+                    .padding(horizontal = 14.dp)
+                    .width(1.dp)
+                    .height(38.dp)
+                    .background(AnnualInk.copy(alpha = 0.12f)),
+            )
+            Column(horizontalAlignment = Alignment.End) {
+                DimLabel(tr("全年记账", "Entries"))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    CountUp(
+                        value = data.recordCount.toDouble(),
+                        decimals = 0,
+                        active = active,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = AnnualInk,
+                            fontFeatureSettings = "tnum",
+                            lineHeight = 42.sp,
+                        ),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = tr("笔", "entries"),
+                        color = AnnualSub,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 第 1 页底部的翻页引导：只有停在这一页才显示，离开即随页内元素退场。 */
+@Composable
+private fun AnnualSwipeHint() {
+    val breathe = rememberInfiniteTransition(label = "swipe-hint")
+    val nudge by breathe.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "swipe-hint-nudge",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .semantics { contentDescription = tr("左右滑动翻页，或轻点屏幕左右边缘", "Swipe left or right to turn the page, or tap the screen edges") },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = tr("左右滑动翻页", "Swipe left or right to turn the page"),
+            color = AnnualSub,
+            fontSize = 12.sp,
+            letterSpacing = 0.8.sp,
+        )
+        Spacer(Modifier.width(8.dp))
+        Row(
+            Modifier.graphicsLayer { translationX = nudge * 4.dp.toPx() },
+        ) {
+            Text(
+                text = "›",
+                color = AnnualAmber,
+                fontSize = 16.sp,
+                lineHeight = 16.sp,
+            )
+            Text(
+                text = "›",
+                color = AnnualAmber.copy(alpha = 0.55f),
+                fontSize = 16.sp,
+                lineHeight = 16.sp,
+            )
         }
     }
 }
@@ -687,188 +846,210 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
     val yoy = annualYoyKm(data.yoyKmPercent, data.inProgress)
     val analogy = annualDistanceAnalogy(total)
 
-    AnnualScrollPage(
-        active = active,
-        showLines = true,
-        decoration = {
-            Canvas(Modifier.fillMaxSize()) {
-                // 全屏后内容组在屏幕中部，弧表随之下移并靠右，避免刻度压到里程数字 / 同比胶囊。
-                val cx = size.width * 0.88f
-                val cy = size.height * 0.42f
-                val outer = size.width * 0.34f
-                val inner = outer - 9.dp.toPx()
-                for (i in 0..35) {
-                    val angle = Math.toRadians(145.0 + i * 230.0 / 35.0)
-                    val activeTick = i / 35f <= fraction
-                    drawLine(
-                        color = when {
-                            activeTick -> AnnualInk.copy(alpha = 0.58f)
-                            else -> AnnualInk.copy(alpha = 0.11f)
-                        },
-                        start = Offset(cx + cos(angle).toFloat() * outer, cy + sin(angle).toFloat() * outer),
-                        end = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
-                        strokeWidth = if (i % 5 == 0) 1.7.dp.toPx() else 1.dp.toPx(),
-                        cap = StrokeCap.Round,
+    AnnualPageFrame(
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ChapterLabel("02", tr("今年一共跑了", "Kilometres travelled this year"))
+                    Spacer(Modifier.height(6.dp))
+                    CountUp(
+                        value = total,
+                        decimals = 0,
+                        active = active,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 64.sp,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = (-2.4).sp,
+                            lineHeight = 68.sp,
+                            fontFeatureSettings = "tnum",
+                            brush = AnnualMetalBrush,
+                        ),
                     )
-                }
-                val arcRadius = outer - 28.dp.toPx()
-                drawCircle(
-                    color = AnnualInk.copy(alpha = 0.05f),
-                    radius = arcRadius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.4.dp.toPx()),
-                )
-                // 第二条内轨道：细到只在近看时出现，给仪表一点机械层理。
-                drawCircle(
-                    color = AnnualInk.copy(alpha = 0.035f),
-                    radius = arcRadius - 15.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                drawArc(
-                    color = AnnualGlacier.copy(alpha = 0.9f),
-                    startAngle = 145f,
-                    sweepAngle = 230f * fraction,
-                    useCenter = false,
-                    topLeft = Offset(cx - arcRadius, cy - arcRadius),
-                    size = Size(arcRadius * 2, arcRadius * 2),
-                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
-                )
-                val markerAngle = Math.toRadians(145.0 + 230.0 * fraction)
-                val marker = Offset(
-                    cx + cos(markerAngle).toFloat() * arcRadius,
-                    cy + sin(markerAngle).toFloat() * arcRadius,
-                )
-                drawCircle(AnnualAmber.copy(alpha = 0.16f), radius = 9.dp.toPx(), center = marker)
-                drawCircle(AnnualAmber, radius = 3.1.dp.toPx(), center = marker)
-            }
-        },
-    ) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                ChapterLabel("02", tr("今年一共跑了", "Kilometres travelled this year"))
-                Spacer(Modifier.height(6.dp))
-                CountUp(
-                    value = total,
-                    decimals = 0,
-                    active = active,
-                    style = TextStyle(
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 64.sp,
-                        fontWeight = FontWeight.Normal,
-                        letterSpacing = (-2.4).sp,
-                        lineHeight = 68.sp,
-                        fontFeatureSettings = "tnum",
-                        brush = AnnualMetalBrush,
-                    ),
-                )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = Units.distanceUnit,
-                        color = AnnualSub,
-                        fontSize = 11.5.sp,
-                        letterSpacing = 2.2.sp,
-                    )
-                    if (yoy != null) {
-                        Pill(
-                            text = yoy,
-                            borderColor = AnnualAmber.copy(alpha = 0.3f),
-                            background = AnnualAmber.copy(alpha = 0.09f),
-                            contentColor = AnnualAmber,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 不足 100 km 时整行隐藏（连短横线也不出现），不硬凑类比。
-        if (analogy != null) {
-            Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
-                // 给右侧仪表弧留出净宽：大字号时提前折行，不压到刻度。
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = 196.dp)
-                        .height(IntrinsicSize.Min),
-                ) {
-                    Box(
-                        Modifier
-                            .width(1.5.dp)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(AnnualAmber, AnnualAmber.copy(alpha = 0.16f)),
-                                ),
-                            ),
-                    )
-                    Spacer(Modifier.width(13.dp))
-                    Text(
-                        text = analogy,
-                        color = AnnualInk,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 19.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        lineHeight = 30.sp,
-                    )
-                }
-            }
-        }
-
-        Reveal(active = active, delayMillis = 200, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AluminumPlate(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 16.dp) {
-                    DimLabel(tr("平均每天跑", "Daily average"))
-                    Spacer(Modifier.height(9.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        CountUp(
-                            value = data.dailyKm ?: 0.0,
-                            decimals = 1,
-                            active = active,
-                            style = TextStyle(
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 29.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = AnnualInk,
-                                fontFeatureSettings = "tnum",
-                                lineHeight = 31.sp,
-                            ),
-                        )
-                        Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         Text(
                             text = Units.distanceUnit,
                             color = AnnualSub,
-                            fontSize = 10.5.sp,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
-                    }
-                }
-                if (data.peakMonth != null && data.peakMonthKm != null) {
-                    AluminumPlate(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 16.dp) {
-                        DimLabel(tr("跑得最远的月份", "Busiest month"))
-                        Spacer(Modifier.height(9.dp))
-                        Text(
-                            text = tr("%d 月", "Month %d", data.peakMonth),
-                            color = AnnualInk,
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 29.sp,
-                            fontWeight = FontWeight.Normal,
-                            lineHeight = 31.sp,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${Format.fmt(data.peakMonthKm)} ${Units.distanceUnit}",
-                            color = AnnualAmber,
                             fontSize = 11.5.sp,
-                            letterSpacing = 0.6.sp,
+                            letterSpacing = 2.2.sp,
                         )
+                        if (yoy != null) {
+                            Pill(
+                                text = yoy,
+                                borderColor = AnnualAmber.copy(alpha = 0.3f),
+                                background = AnnualAmber.copy(alpha = 0.09f),
+                                contentColor = AnnualAmber,
+                            )
+                        }
                     }
                 }
+            }
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 110, modifier = Modifier.fillMaxWidth()) {
+                AnnualMileageStage(
+                    fraction = fraction,
+                    analogy = analogy,
+                    height = height,
+                    active = active,
+                )
+            }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 200, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AluminumPlate(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 16.dp) {
+                        DimLabel(tr("平均每天跑", "Daily average"))
+                        Spacer(Modifier.height(9.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            CountUp(
+                                value = data.dailyKm ?: 0.0,
+                                decimals = 1,
+                                active = active,
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Serif,
+                                    fontSize = 29.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = AnnualInk,
+                                    fontFeatureSettings = "tnum",
+                                    lineHeight = 31.sp,
+                                ),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = Units.distanceUnit,
+                                color = AnnualSub,
+                                fontSize = 10.5.sp,
+                                modifier = Modifier.padding(bottom = 4.dp),
+                            )
+                        }
+                    }
+                    if (data.peakMonth != null && data.peakMonthKm != null) {
+                        AluminumPlate(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 16.dp) {
+                            DimLabel(tr("跑得最远的月份", "Busiest month"))
+                            Spacer(Modifier.height(9.dp))
+                            Text(
+                                text = tr("%d 月", "Month %d", data.peakMonth),
+                                color = AnnualInk,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 29.sp,
+                                fontWeight = FontWeight.Normal,
+                                lineHeight = 31.sp,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${Format.fmt(data.peakMonthKm)} ${Units.distanceUnit}",
+                                color = AnnualAmber,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 0.6.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** 里程主视觉：右侧刻度弧 + 左下的类比句，随舞台高度放大，吃掉余量。 */
+@Composable
+private fun AnnualMileageStage(
+    fraction: Float,
+    analogy: String?,
+    height: Dp?,
+    active: Boolean,
+) {
+    val stageHeight = height ?: 330.dp
+    val sweep = settleProgress(active = active, durationMillis = 1000)
+    Box(Modifier.fillMaxWidth().height(stageHeight)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width * 0.90f
+            val cy = size.height * 0.46f
+            val outer = minOf(size.width * 0.38f, size.height * 0.44f).coerceAtLeast(120.dp.toPx())
+            val inner = outer - 9.dp.toPx()
+            for (i in 0..35) {
+                val angle = Math.toRadians(145.0 + i * 230.0 / 35.0)
+                val activeTick = i / 35f <= fraction * sweep
+                drawLine(
+                    color = when {
+                        activeTick -> AnnualInk.copy(alpha = 0.58f)
+                        else -> AnnualInk.copy(alpha = 0.11f)
+                    },
+                    start = Offset(cx + cos(angle).toFloat() * outer, cy + sin(angle).toFloat() * outer),
+                    end = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
+                    strokeWidth = if (i % 5 == 0) 1.7.dp.toPx() else 1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            val arcRadius = outer - 28.dp.toPx()
+            drawCircle(
+                color = AnnualInk.copy(alpha = 0.05f),
+                radius = arcRadius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.4.dp.toPx()),
+            )
+            drawCircle(
+                color = AnnualInk.copy(alpha = 0.035f),
+                radius = arcRadius - 15.dp.toPx(),
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+            drawArc(
+                color = AnnualGlacier.copy(alpha = 0.9f),
+                startAngle = 145f,
+                sweepAngle = 230f * fraction * sweep,
+                useCenter = false,
+                topLeft = Offset(cx - arcRadius, cy - arcRadius),
+                size = Size(arcRadius * 2, arcRadius * 2),
+                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+            )
+            val markerAngle = Math.toRadians(145.0 + 230.0 * fraction * sweep)
+            val marker = Offset(
+                cx + cos(markerAngle).toFloat() * arcRadius,
+                cy + sin(markerAngle).toFloat() * arcRadius,
+            )
+            val markerScale = 0.6f + 0.4f * sweep
+            drawCircle(
+                AnnualAmber.copy(alpha = 0.16f),
+                radius = 9.dp.toPx() * markerScale,
+                center = marker,
+            )
+            drawCircle(AnnualAmber, radius = 3.1.dp.toPx() * markerScale, center = marker)
+        }
+
+        if (analogy != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .widthIn(max = 184.dp)
+                    .height(IntrinsicSize.Min),
+            ) {
+                Box(
+                    Modifier
+                        .width(1.5.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(AnnualAmber, AnnualAmber.copy(alpha = 0.16f)),
+                            ),
+                        ),
+                )
+                Spacer(Modifier.width(13.dp))
+                Text(
+                    text = analogy,
+                    color = AnnualInk,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 19.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    lineHeight = 30.sp,
+                )
             }
         }
     }
@@ -912,8 +1093,7 @@ private fun AnnualSingleEnergyPage(
     }
     val flowAccent = if (electric) AnnualGlacier else AnnualAmber
 
-    AnnualScrollPage(
-        active = active,
+    AnnualPageFrame(
         decoration = {
             MonumentText(
                 text = if (electric) tr("电", "E") else tr("油", "F"),
@@ -923,35 +1103,40 @@ private fun AnnualSingleEnergyPage(
                     .offset(x = 10.dp, y = 24.dp),
             )
         },
-    ) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(top = 8.dp)) {
-                ChapterLabel(
-                    "03",
-                    if (electric) tr("全年用电", "Electricity this year") else tr("全年用油", "Fuel this year"),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (electric) {
-                        tr("安静且省心的每一度电", "Every quiet kilowatt-hour")
-                    } else {
-                        tr("脚感很稳的一年", "A steady year on the road")
-                    },
-                    color = Color.Unspecified,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 38.sp,
-                    style = TextStyle(
-                        brush = AnnualMetalBrush,
-                        fontFamily = FontFamily.Serif,
-                    ),
-                )
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ChapterLabel(
+                        "03",
+                        if (electric) tr("全年用电", "Electricity this year") else tr("全年用油", "Fuel this year"),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (electric) {
+                            tr("安静且省心的每一度电", "Every quiet kilowatt-hour")
+                        } else {
+                            tr("脚感很稳的一年", "A steady year on the road")
+                        },
+                        color = Color.Unspecified,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 38.sp,
+                        style = TextStyle(
+                            brush = AnnualMetalBrush,
+                            fontFamily = FontFamily.Serif,
+                        ),
+                    )
+                }
             }
-        }
-
-        Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+            val gaugeHeight = height ?: if (flow.discount > 0.0) 316.dp else 300.dp
+            val rise = settleProgress(active = active, delayMillis = 120, durationMillis = 760)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (height != null) Modifier.height(height) else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(19.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -959,8 +1144,7 @@ private fun AnnualSingleEnergyPage(
                 Box(
                     modifier = Modifier
                         .width(108.dp)
-                        // 有优惠段时与右列大致等高、上下沿对齐；无优惠时维持原来的 300dp。
-                        .height(if (flow.discount > 0.0) 316.dp else 300.dp)
+                        .height(gaugeHeight)
                         .clip(RoundedCornerShape(34.dp))
                         .background(
                             Brush.verticalGradient(
@@ -981,7 +1165,7 @@ private fun AnnualSingleEnergyPage(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .fillMaxHeight(fillFraction.toFloat())
+                            .fillMaxHeight((fillFraction * rise).toFloat().coerceIn(0f, 1f))
                             .background(
                                 Brush.verticalGradient(
                                     if (electric) {
@@ -991,7 +1175,7 @@ private fun AnnualSingleEnergyPage(
                                     },
                                 ),
                             ),
-                        ) {
+                    ) {
                         Box(
                             Modifier
                                 .align(Alignment.TopCenter)
@@ -1017,7 +1201,10 @@ private fun AnnualSingleEnergyPage(
                             .padding(bottom = 16.dp),
                     )
                 }
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Text(
                         text = if (electric) {
                             tr("平均每百公里用电", "Average electricity use per 100 km")
@@ -1132,42 +1319,44 @@ private fun AnnualSingleEnergyPage(
                     }
                 }
             }
-        }
-
-        Reveal(active = active, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(AnnualInk.copy(alpha = 0.08f)))
-                Spacer(Modifier.height(10.dp))
-                if (priceRange != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(tr("最低与最高单价", "Lowest–highest unit price"), color = AnnualDim, fontSize = 10.5.sp, letterSpacing = 0.6.sp)
-                        Text(priceRange, color = AnnualBody, fontSize = 12.sp, style = TextStyle(fontFeatureSettings = "tnum"))
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (electric) {
-                        tr(
-                            "电耗按满电法逐段计算。",
-                            "Electricity use is calculated with the full-charge method.",
-                        )
-                    } else {
-                        tr(
-                            "油耗按满箱法逐段计算。",
-                            "Fuel use is calculated with the full-tank method.",
-                        )
-                    },
-                    color = AnnualFaint,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                )
             }
-        }
-    }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(AnnualInk.copy(alpha = 0.08f)))
+                    Spacer(Modifier.height(10.dp))
+                    if (priceRange != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(tr("最低与最高单价", "Lowest–highest unit price"), color = AnnualDim, fontSize = 10.5.sp, letterSpacing = 0.6.sp)
+                            Text(priceRange, color = AnnualBody, fontSize = 12.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (electric) {
+                            tr(
+                                "电耗按满电法逐段计算。",
+                                "Electricity use is calculated with the full-charge method.",
+                            )
+                        } else {
+                            tr(
+                                "油耗按满箱法逐段计算。",
+                                "Fuel use is calculated with the full-tank method.",
+                            )
+                        },
+                        color = AnnualFaint,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+        },
+    )
 }
 
 /**
@@ -1231,8 +1420,7 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
     val fuelShare = if (totalCost > 0.0) fuel.cost / totalCost else null
     val electricShare = if (totalCost > 0.0) electric.cost / totalCost else null
 
-    AnnualScrollPage(
-        active = active,
+    AnnualPageFrame(
         decoration = {
             MonumentText(
                 text = tr("双擎", "DUAL"),
@@ -1242,13 +1430,13 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                     .offset(x = 8.dp, y = 20.dp),
             )
         },
-    ) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(top = 6.dp)) {
-                ChapterLabel("03", tr("油与电的账", "Two streams, one ledger"))
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = tr("城里用电，远行用油", "Electric in town, fuel for the road"),
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ChapterLabel("03", tr("油与电的账", "Two streams, one ledger"))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = tr("油电同行的这一年", "Fuel and charge, the year together"),
                     color = Color.Unspecified,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Normal,
@@ -1257,18 +1445,21 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                         brush = AnnualMetalBrush,
                         fontFamily = FontFamily.Serif,
                     ),
-                )
+                    )
+                }
             }
-        }
-
-        Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp)
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(13.dp),
-            ) {
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (height != null) Modifier.height(height)
+                            else Modifier.height(IntrinsicSize.Min),
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
                 DualEnergyCard(
                     flow = fuel,
                     electric = false,
@@ -1284,10 +1475,11 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
-        }
-
-        Reveal(active = active, delayMillis = 230, modifier = Modifier.fillMaxWidth()) {
-            Column {
+            }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 230, modifier = Modifier.fillMaxWidth()) {
+                Column {
                 val perKm = data.energyCostPerKm
                 val fuelDiscount = fuel.discount
                 val electricDiscount = electric.discount
@@ -1398,11 +1590,12 @@ private fun AnnualDualEnergyPage(data: AnnualReviewData, active: Boolean) {
                     ),
                     color = AnnualFaint,
                     fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                )
+                        lineHeight = 14.sp,
+                    )
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -1415,6 +1608,7 @@ private fun DualEnergyCard(
 ) {
     val shape = RoundedCornerShape(24.dp)
     val accent = if (electric) AnnualGlacier else AnnualAmber
+    val rise = settleProgress(active = active, delayMillis = 200, durationMillis = 800)
     Box(
         modifier = modifier
             .clip(shape)
@@ -1436,7 +1630,7 @@ private fun DualEnergyCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(share.toFloat().coerceIn(0.08f, 0.92f))
+                    .fillMaxHeight((share * rise).toFloat().coerceIn(0f, 0.92f))
                     .background(
                         Brush.verticalGradient(
                             if (electric) {
@@ -1569,9 +1763,7 @@ internal fun AnnualSpendPage(
         )
     }
 
-    AnnualScrollPage(
-        active = active,
-        showLines = true,
+    AnnualPageFrame(
         decoration = {
             MonumentText(
                 text = tr("账", "¥"),
@@ -1581,9 +1773,9 @@ internal fun AnnualSpendPage(
                     .offset(x = 10.dp, y = 20.dp),
             )
         },
-    ) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column {
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
                 if (LocalDensity.current.fontScale >= 1.5f || I18n.english) {
                     ChapterLabel(
                         "04",
@@ -1660,9 +1852,17 @@ internal fun AnnualSpendPage(
                 }
             }
         }
-
-        Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
-            Column {
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (height != null) Modifier.height(height)
+                            else Modifier,
+                        ),
+                ) {
                 // 单月读数：不加卡片，用月名 / 金额 / 渐变底线组成编辑式读数。
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1725,7 +1925,13 @@ internal fun AnnualSpendPage(
                         ),
                 )
                 Spacer(Modifier.height(16.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(222.dp)) {
+                Box(
+                    modifier = if (height != null) {
+                        Modifier.fillMaxWidth().weight(1f)
+                    } else {
+                        Modifier.fillMaxWidth().height(222.dp)
+                    },
+                ) {
                     Canvas(Modifier.fillMaxSize()) {
                         for (i in 1..3) {
                             val y = size.height * i / 4f
@@ -1782,20 +1988,22 @@ internal fun AnnualSpendPage(
                     }
                 }
             }
-        }
-
-        Reveal(active = active, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = tr(
-                    "仅统计已录入的支出；预录的下一年记录不计入。",
-                    "Recorded expenses only; future-dated entries are not included.",
-                ),
-                color = AnnualFaint,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-            )
-        }
-    }
+            }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = tr(
+                        "仅统计已录入的支出；预录的下一年记录不计入。",
+                        "Recorded expenses only; future-dated entries are not included.",
+                    ),
+                    color = AnnualFaint,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -1822,14 +2030,14 @@ private fun SpendBar(
                     easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
                 ),
             )
-        } else {
-            growth.snapTo(0f)
         }
+        // else：拖拽 / 离页时保留柱高；回到当前页再重播生长。
     }
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clickable(
+                enabled = active,
                 onClickLabel = tr("查看 %s 的明细", "View %s details", annualMonthLabel(index + 1)),
             ) { onSelect(index) },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1884,64 +2092,74 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
     val location = data.topLocation
     if (care == null && location == null) return
 
-    AnnualScrollPage(active = active) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(top = 8.dp)) {
-                ChapterLabel(
-                    "05",
-                    when {
-                        care != null && location != null ->
-                            tr("照料与常去的地方", "Care and favourite stops")
-                        care != null -> tr("这一年的照料", "Care this year")
-                        else -> tr("这一年的足迹", "This year's stops")
-                    },
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (care != null) {
-                        tr("悉心打理的凭证", "A receipt for every act of care")
-                    } else {
-                        tr("常去的地方，都记在这里", "The places you kept coming back to")
-                    },
-                    color = AnnualInk,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 39.sp,
+    AnnualPageFrame(
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    ChapterLabel(
+                        "05",
+                        when {
+                            care != null && location != null ->
+                                tr("照料与常去的地方", "Care and favourite stops")
+                            care != null -> tr("这一年的照料", "Care this year")
+                            else -> tr("这一年的足迹", "This year's stops")
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (care != null) {
+                            tr("悉心打理的凭证", "A receipt for every act of care")
+                        } else {
+                            tr("常去的地方，都记在这里", "The places you kept coming back to")
+                        },
+                        color = AnnualInk,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 39.sp,
+                    )
+                }
+            }
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
+                CareTicket(
+                    data = data,
+                    care = care,
+                    location = location,
+                    active = active,
+                    height = height,
                 )
             }
-        }
-
-        Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
-            CareTicket(data = data, care = care, location = location, active = active)
-        }
-
-        Reveal(active = active, delayMillis = 240, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = when {
-                    care != null && location != null -> tr(
-                        "养护与到访数字只统计 %d 年本机记录里填写过的次数。",
-                        "Care and visits count only what was recorded locally in %d.",
-                        data.year,
-                    )
-                    // 有养护、没有地点：地点模块整块隐藏，不留「暂无」占位，脚注也只讲养护。
-                    care != null -> tr(
-                        "养护次数与花费只统计 %d 年本机记录里填写过的内容。",
-                        "Care visits and spending count only what was entered locally in %d.",
-                        data.year,
-                    )
-                    else -> tr(
-                        "到访次数只统计 %d 年本机记录里填写过的地点。",
-                        "Visits count only the places recorded locally in %d.",
-                        data.year,
-                    )
-                },
-                color = AnnualFaint,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-            )
-        }
-    }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 240, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = when {
+                        care != null && location != null -> tr(
+                            "养护与到访数字只统计 %d 年本机记录里填写过的次数。",
+                            "Care and visits count only what was recorded locally in %d.",
+                            data.year,
+                        )
+                        // 有养护、没有地点：地点模块整块隐藏，不留「暂无」占位，脚注也只讲养护。
+                        care != null -> tr(
+                            "养护次数与花费只统计 %d 年本机记录里填写过的内容。",
+                            "Care visits and spending count only what was entered locally in %d.",
+                            data.year,
+                        )
+                        else -> tr(
+                            "到访次数只统计 %d 年本机记录里填写过的地点。",
+                            "Visits count only the places recorded locally in %d.",
+                            data.year,
+                        )
+                    },
+                    color = AnnualFaint,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -1950,16 +2168,22 @@ private fun CareTicket(
     care: AnnualCare?,
     location: AnnualTopLocation?,
     active: Boolean,
+    height: Dp? = null,
 ) {
     val shape = RoundedCornerShape(26.dp)
+    val stretched = height != null
+    val enter = settleProgress(active = active, delayMillis = 140, durationMillis = 500)
+    val stampIn = settleProgress(active = active, delayMillis = 320, durationMillis = 480)
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (stretched) Modifier.height(height!!) else Modifier)
+            .graphicsLayer { translationY = -(1f - enter) * 10.dp.toPx() }
             .rotate(-0.8f),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(if (stretched) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .clip(shape)
                 .background(
                     Brush.verticalGradient(listOf(Color(0xFF19232D), Color(0xFF0D131B))),
@@ -1995,6 +2219,12 @@ private fun CareTicket(
                 Box(
                     modifier = Modifier
                         .rotate(-5f)
+                        .graphicsLayer {
+                            alpha = stampIn
+                            val s = 0.9f + 0.1f * stampIn
+                            scaleX = s
+                            scaleY = s
+                        }
                         .clip(RoundedCornerShape(5.dp))
                         .background(AnnualAmber.copy(alpha = 0.07f))
                         .border(1.dp, AnnualAmber.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
@@ -2009,6 +2239,8 @@ private fun CareTicket(
                     )
                 }
             }
+
+            if (stretched) Spacer(Modifier.weight(0.6f))
 
             if (care != null) {
                 Spacer(Modifier.height(18.dp))
@@ -2083,10 +2315,12 @@ private fun CareTicket(
                 }
             }
 
+            if (stretched) Spacer(Modifier.weight(0.6f))
+
             if (location != null) {
                 if (care != null) {
                     Spacer(Modifier.height(16.dp))
-                    DashedDivider()
+                    DashedDivider(active = active)
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(
@@ -2114,6 +2348,8 @@ private fun CareTicket(
                 )
             }
 
+            if (stretched) Spacer(Modifier.weight(0.6f))
+
             val bottomDate = care?.lastDate ?: location?.lastDate
             if (bottomDate != null) {
                 Spacer(Modifier.height(16.dp))
@@ -2121,7 +2357,7 @@ private fun CareTicket(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TicketBarcode(Modifier.weight(1f))
+                    TicketBarcode(active = active, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = annualDateLong(bottomDate),
@@ -2156,16 +2392,19 @@ private fun CareTicket(
 }
 
 @Composable
-private fun DashedDivider() {
+private fun DashedDivider(active: Boolean) {
+    val progress = settleProgress(active = active, delayMillis = 180, durationMillis = 620)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        repeat(32) {
+        repeat(32) { index ->
+            val local = ((progress * 1.25f) - index / 32f).coerceIn(0f, 1f)
             Box(
                 Modifier
                     .width(5.dp)
                     .height(1.dp)
+                    .alpha(local)
                     .background(AnnualInk.copy(alpha = 0.15f)),
             )
         }
@@ -2173,12 +2412,17 @@ private fun DashedDivider() {
 }
 
 @Composable
-private fun TicketBarcode(modifier: Modifier = Modifier) {
+private fun TicketBarcode(active: Boolean, modifier: Modifier = Modifier) {
     val pattern = listOf(2, 1, 3, 1, 1, 2, 4, 1, 2, 1, 3, 2, 1, 2, 1, 3, 1, 2, 2, 1)
+    val reveal = settleProgress(active = active, delayMillis = 260, durationMillis = 620)
     Row(
         modifier = modifier
             .height(18.dp)
-            .alpha(0.35f),
+            .alpha(0.35f)
+            .graphicsLayer {
+                scaleX = reveal.coerceIn(0f, 1f)
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2201,7 +2445,8 @@ private fun TicketBarcode(modifier: Modifier = Modifier) {
 @Composable
 internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
     val title = annualPersonaTitle(data.persona.kind)
-    AnnualScrollPage(active = active) {
+    AnnualPageFrame(
+        top = {
         Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -2222,29 +2467,47 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                 )
             }
         }
-
-        Reveal(active = active, delayMillis = 100, modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                PersonaMedallion(data = data, title = title, active = active)
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 100, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (height != null) Modifier.height(height) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val diameter = if (height != null) {
+                        minOf(343.dp, maxOf(230.dp, height - 92.dp))
+                    } else {
+                        null
+                    }
+                    PersonaMedallion(
+                        data = data,
+                        title = title,
+                        active = active,
+                        diameter = diameter,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "「${annualPersonaQuote(data.persona.kind)}」",
+                        color = AnnualInk,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 31.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                }
             }
-        }
-
+        },
+        bottom = {
         Reveal(active = active, delayMillis = 220, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = "「${annualPersonaQuote(data.persona.kind)}」",
-                    color = AnnualInk,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 31.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                )
-                Spacer(Modifier.height(14.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.Center,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2274,7 +2537,8 @@ internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
                 }
             }
         }
-    }
+        },
+    )
 }
 
 @Composable
@@ -2282,9 +2546,12 @@ private fun PersonaMedallion(
     data: AnnualReviewData,
     title: String,
     active: Boolean,
+    diameter: Dp? = null,
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val diameter = if (fontScale >= 1.5f) 300.dp else 266.dp
+    val resolvedDiameter = diameter ?: if (fontScale >= 1.5f) 300.dp else 266.dp
+    val enter = settleProgress(active = active, delayMillis = 100, durationMillis = 600)
+    val ring = settleProgress(active = active, delayMillis = 260, durationMillis = 900)
     val titleSize = when {
         I18n.english && fontScale >= 1.5f -> 23.sp
         I18n.english -> 26.sp
@@ -2292,7 +2559,14 @@ private fun PersonaMedallion(
         else -> 31.sp
     }
     Box(
-        modifier = Modifier.size(diameter),
+        modifier = Modifier
+            .size(resolvedDiameter)
+            .graphicsLayer {
+                alpha = enter
+                val s = 0.94f + 0.06f * enter
+                scaleX = s
+                scaleY = s
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -2318,8 +2592,11 @@ private fun PersonaMedallion(
                 val angle = Math.toRadians(i * 5.0 - 90.0)
                 val major = i % 6 == 0
                 val inner = disc - if (major) 7.dp.toPx() else 3.dp.toPx()
+                val lit = ((ring * 1.2f) - i / 72f).coerceIn(0f, 1f)
                 drawLine(
-                    color = if (major) AnnualInk.copy(alpha = 0.3f) else AnnualInk.copy(alpha = 0.1f),
+                    color = AnnualInk.copy(
+                        alpha = (if (major) 0.3f else 0.1f) * (0.35f + 0.65f * lit),
+                    ),
                     start = Offset(cx + cos(angle).toFloat() * inner, cy + sin(angle).toFloat() * inner),
                     end = Offset(cx + cos(angle).toFloat() * disc, cy + sin(angle).toFloat() * disc),
                     strokeWidth = if (major) 1.2.dp.toPx() else 0.8.dp.toPx(),
@@ -2361,7 +2638,7 @@ private fun PersonaMedallion(
             drawArc(
                 color = AnnualGlacier.copy(alpha = 0.8f),
                 startAngle = 110f,
-                sweepAngle = 66f,
+                sweepAngle = 66f * ring,
                 useCenter = false,
                 topLeft = Offset(cx - orbit, cy - orbit),
                 size = Size(orbit * 2, orbit * 2),
@@ -2370,7 +2647,7 @@ private fun PersonaMedallion(
             drawArc(
                 color = AnnualAmber.copy(alpha = 0.85f),
                 startAngle = 205f,
-                sweepAngle = 50f,
+                sweepAngle = 50f * ring,
                 useCenter = false,
                 topLeft = Offset(cx - orbit, cy - orbit),
                 size = Size(orbit * 2, orbit * 2),
@@ -2386,7 +2663,7 @@ private fun PersonaMedallion(
             )
         }
         Column(
-            modifier = Modifier.padding(horizontal = if (diameter >= 290.dp) 28.dp else 18.dp),
+            modifier = Modifier.padding(horizontal = if (resolvedDiameter >= 290.dp) 28.dp else 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -2442,40 +2719,33 @@ internal fun AnnualPosterPage(
     data: AnnualReviewData,
     active: Boolean,
     preview: ImageBitmap?,
-    dark: Boolean,
     privacy: Boolean,
-    onSkin: (Boolean) -> Unit,
     onPrivacy: (Boolean) -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit,
 ) {
     val largeFont = LocalDensity.current.fontScale >= 1.5f
     val shape = RoundedCornerShape(22.dp)
-    val previewWidth = 224.dp
-    AnnualScrollPage(active = active) {
-        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                if (largeFont) {
-                    Column(Modifier.fillMaxWidth()) {
-                        ChapterLabel("07", tr("年度手账留念", "Annual journal keepsake"))
-                        Spacer(Modifier.height(10.dp))
-                        SkinToggle(dark = dark, onSkin = onSkin)
-                    }
+    AnnualPageFrame(
+        top = {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                ChapterLabel("07", tr("年度手账留念", "Annual journal keepsake"))
+            }
+        },
+        stage = { height ->
+            Reveal(active = active, delayMillis = 100, modifier = Modifier.fillMaxWidth()) {
+                val previewWidth = if (height != null) {
+                    minOf(300.dp, (height * 9f / 16f).coerceAtLeast(170.dp))
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ChapterLabel(
-                            "07",
-                            tr("年度手账留念", "Annual journal keepsake"),
-                            modifier = Modifier.weight(1f),
-                        )
-                        SkinToggle(dark = dark, onSkin = onSkin)
-                    }
+                    224.dp
                 }
-                Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val enter = settleProgress(active = active, delayMillis = 120, durationMillis = 760)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (height != null) Modifier.height(height) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (preview != null) {
                         Image(
                             bitmap = preview,
@@ -2484,6 +2754,12 @@ internal fun AnnualPosterPage(
                             modifier = Modifier
                                 .width(previewWidth)
                                 .aspectRatio(9f / 16f)
+                                .graphicsLayer {
+                                    alpha = enter
+                                    val scale = 0.96f + 0.04f * enter
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                                 .clip(shape)
                                 .border(
                                     BorderStroke(
@@ -2513,14 +2789,17 @@ internal fun AnnualPosterPage(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+            }
+        },
+        bottom = {
+            Reveal(active = active, delayMillis = 180, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(AnnualInk.copy(alpha = 0.035f))
                         .border(1.dp, AnnualInk.copy(alpha = 0.11f), RoundedCornerShape(16.dp))
-                        .clickable { onPrivacy(!privacy) }
+                        .clickable(enabled = active) { onPrivacy(!privacy) }
                         .padding(horizontal = 15.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2540,18 +2819,22 @@ internal fun AnnualPosterPage(
                         letterSpacing = 0.5.sp,
                     )
                 }
-                Spacer(Modifier.height(9.dp))
+            }
+            Spacer(Modifier.height(9.dp))
+            Reveal(active = active, delayMillis = 240, modifier = Modifier.fillMaxWidth()) {
                 if (largeFont) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PosterButton(
-                            text = tr("保存高清年度手账图片", "Save HD journal image"),
+                            text = tr("保存图片", "Save image"),
                             primary = true,
+                            enabled = active,
                             onClick = onSave,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         PosterButton(
-                            text = tr("分享手账图片", "Share journal image"),
+                            text = tr("分享图片", "Share image"),
                             primary = false,
+                            enabled = active,
                             onClick = onShare,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -2562,20 +2845,24 @@ internal fun AnnualPosterPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PosterButton(
-                            text = tr("保存高清年度手账图片", "Save HD journal image"),
+                            text = tr("保存图片", "Save image"),
                             primary = true,
+                            enabled = active,
                             onClick = onSave,
                             modifier = Modifier.weight(1f),
                         )
                         PosterButton(
-                            text = tr("分享手账图片", "Share journal image"),
+                            text = tr("分享图片", "Share image"),
                             primary = false,
+                            enabled = active,
                             onClick = onShare,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Reveal(active = active, delayMillis = 300, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = tr(
                         "1080 × 1920 · 在本机生成，不上传",
@@ -2585,57 +2872,15 @@ internal fun AnnualPosterPage(
                     fontSize = 11.sp,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun SkinToggle(dark: Boolean, onSkin: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(AnnualBg.copy(alpha = 0.66f))
-            .border(1.dp, AnnualInk.copy(alpha = 0.12f), CircleShape)
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        SkinOption(
-            text = tr("曜石黑", "Obsidian"),
-            selected = dark,
-            onClick = { onSkin(true) },
-        )
-        SkinOption(
-            text = tr("暖纸白", "Warm paper"),
-            selected = !dark,
-            onClick = { onSkin(false) },
-        )
-    }
-}
-
-@Composable
-private fun SkinOption(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(if (selected) AnnualInk else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = if (selected) AnnualBg else AnnualSub,
-            fontSize = 11.5.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        )
-    }
+        },
+    )
 }
 
 @Composable
 private fun PosterButton(
     text: String,
     primary: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2649,7 +2894,7 @@ private fun PosterButton(
                 if (primary) AnnualInk else AnnualInk.copy(alpha = 0.15f),
                 RoundedCornerShape(16.dp),
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

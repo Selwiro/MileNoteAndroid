@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
-import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milenote.android.domain.calc.AnnualReviewData
 import com.milenote.android.domain.calc.AnnualReviewPage
@@ -142,7 +142,6 @@ private fun AnnualReviewContent(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     var selectedMonth by rememberSaveable(data.year) { mutableIntStateOf(-1) }
-    var posterDark by rememberSaveable { mutableStateOf(true) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(toast) {
@@ -164,8 +163,7 @@ private fun AnnualReviewContent(
         windowWidthPx / (360f * 3f),
         windowHeightPx / (640f * 3f),
     ).coerceAtLeast(0.1f)
-    val fileBase = "milenote-${data.year}-annual-review-${if (posterDark) "obsidian" else "paper"}" +
-        (if (privacy) "-private" else "")
+    val fileBase = "milenote-${data.year}-annual-review" + (if (privacy) "-private" else "")
 
     fun pngBytes(image: ImageBitmap): ByteArray {
         val source = image.asAndroidBitmap()
@@ -224,7 +222,7 @@ private fun AnnualReviewContent(
     }
 
     // 每次换皮肤 / 隐私开关都重录一次离屏手账；预览显示的正是导出用的那张位图。
-    LaunchedEffect(data, posterDark, privacy) {
+    LaunchedEffect(data, privacy) {
         posterPreview = null
         withFrameNanos { }
         withFrameNanos { }
@@ -259,7 +257,6 @@ private fun AnnualReviewContent(
                 ) {
                     AnnualPosterCard(
                         data = data,
-                        dark = posterDark,
                         privacy = privacy,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -267,8 +264,10 @@ private fun AnnualReviewContent(
             }
         }
 
+        // 背景只画一次、不随翻页移动：整页缩放 / 淡出 / 倾斜 / 视差全部删除。
+        AnnualBackdrop()
         Box(Modifier.fillMaxSize()) {
-            VerticalPager(
+            HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
@@ -288,21 +287,31 @@ private fun AnnualReviewContent(
                 val pageOffset = (
                     (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
                     ).coerceIn(-1f, 1f)
-                // 离当前页只剩 42% 时就开始入场（而不是等吸附完成）：滑动还在收尾，内容已经接上。
-                val active = pagerState.currentPage == index || abs(pageOffset) < 0.42f
-                Box(Modifier.fillMaxSize().annualPageMotion(pageOffset)) {
-                    // 背景层拿同一个 pageOffset 做反向视差：内容与光晕不再是一块平板一起滑。
-                    CompositionLocalProvider(LocalAnnualPageOffset provides pageOffset) {
+                val settled = pagerState.currentPage == index && !pagerState.isScrollInProgress
+                // 把 Pager 的整页水平位移抵消掉：背景固定，内容只按页内元素自己进出。
+                // 手势、吸附仍由 Pager 负责（左右翻页），画面不再是一块页面滑过去。
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(1f - abs(pageOffset))
+                        .graphicsLayer { translationX = pageOffset * windowWidthPx }
+                        .then(if (settled) Modifier else Modifier.clearAndSetSemantics { }),
+                ) {
+                    // targetPage 在拖拽一开始就指向目标页；settledPage 在拖过一半后跟着变。
+                    // 两者比较在整个一次翻页里都给出同一个方向（+1 下一页 / -1 上一页）。
+                    val direction = if (pagerState.targetPage >= pagerState.settledPage) 1f else -1f
+                    CompositionLocalProvider(
+                        LocalAnnualPageOffset provides pageOffset,
+                        LocalAnnualPageDirection provides direction,
+                    ) {
                         AnnualReviewPageContent(
                             page = page,
                             data = data,
-                            active = active,
+                            active = settled,
                             selectedMonth = selectedMonth,
                             onSelectMonth = { selectedMonth = it },
                             posterPreview = posterPreview,
-                            posterDark = posterDark,
                             privacy = privacy,
-                            onSkin = { posterDark = it },
                             onPrivacy = { privacy = it },
                             onSavePoster = ::savePoster,
                             onSharePoster = ::sharePoster,
@@ -357,27 +366,6 @@ private fun AnnualReviewContent(
         }
     }
 }
-
-/**
- * 翻页景深：当前页保持 1:1；离屏页轻微缩小、降透明、绕 X 轴微倾，并沿运动方向再让开一点，
- * 配合页内背光反向视差形成「一页从另一页下面浮起」的层次。全程由滚动进度驱动，无额外锁帧。
- */
-private fun Modifier.annualPageMotion(offset: Float): Modifier =
-    this.then(
-        Modifier.graphicsLayer {
-            val raw = offset.coerceIn(-1f, 1f)
-            val distance = abs(raw)
-            val eased = distance * distance * (3f - 2f * distance)
-            val scale = 1f - 0.075f * eased
-            scaleX = scale
-            scaleY = scale
-            alpha = 1f - 0.58f * eased
-            translationY = -raw * 30.dp.toPx()
-            rotationX = raw * 3.4f
-            transformOrigin = TransformOrigin(0.5f, 0.5f)
-            cameraDistance = 22f * density
-        },
-    )
 
 /** 可点击的无涟漪区域（左右边缘 invisible tap）。 */
 private fun Modifier.clickableWithoutIndication(

@@ -35,6 +35,42 @@ internal fun annualPageTitle(page: AnnualReviewPage): String = when (page) {
     AnnualReviewPage.POSTER -> tr("手账 · 留念", "Journal · Keepsake")
 }
 
+/**
+ * 序章开场句：只说这本书自己的首尾两笔和有记录的月份数。
+ * 当前年用「今年」，回看往年用「{year} 年」，避免「今年」在旧年份里说不过去。
+ */
+internal fun annualReviewOpening(data: AnnualReviewData, currentYear: Int): String {
+    val first = annualDateMonthDay(data.firstDate)
+    val last = annualDateMonthDay(data.lastDate)
+    val months = data.monthsWithData
+    val isCurrentYear = data.year == currentYear
+    if (first.isBlank() || last.isBlank()) {
+        return if (isCurrentYear) {
+            tr("今年一共记录了 %d 个月。", "You kept records in %d months this year.", months)
+        } else {
+            tr("%d 年一共记录了 %d 个月。", "You kept records in %d months in %d.", data.year, months)
+        }
+    }
+    return if (isCurrentYear) {
+        tr(
+            "从 %s的第一笔，到 %s的最后一笔，今年一共记录了 %d 个月。",
+            "From your first entry on %s to your last on %s, you kept records in %d months this year.",
+            first,
+            last,
+            months,
+        )
+    } else {
+        tr(
+            "从 %s的第一笔，到 %s的最后一笔，%d 年一共记录了 %d 个月。",
+            "From your first entry on %s to your last on %s, you kept records in %d months in %d.",
+            first,
+            last,
+            data.year,
+            months,
+        )
+    }
+}
+
 internal fun annualPersonaTitle(kind: AnnualPersonaKind): String = when (kind) {
     AnnualPersonaKind.EXPLORER -> tr("远行探索者", "Long-Distance Explorer")
     AnnualPersonaKind.COMMUTER -> tr("纯电通勤达人", "Electric Commuter")

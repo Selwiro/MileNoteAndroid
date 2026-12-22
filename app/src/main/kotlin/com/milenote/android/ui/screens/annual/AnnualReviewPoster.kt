@@ -35,21 +35,20 @@ import com.milenote.android.i18n.tr
  * 360×640dp 的手账海报底稿；离屏按 3× 密度录制就是 1080×1920px。
  *
  * 固定内边距与字号，不读取页面字号缩放（导出图必须和设备字体设置无关）。
- * 双皮肤：曜石黑 / 暖纸白；隐私模式隐藏车牌与全年花销，里程、能耗、称号保留。
+ * 只有「曜石黑」一套皮肤；隐私模式隐藏车牌与全年花销，里程、能耗、称号保留。
  */
 @Composable
 internal fun AnnualPosterCard(
     data: AnnualReviewData,
-    dark: Boolean,
     privacy: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (dark) Color(0xFF080B10) else Color(0xFFF2F0EB)
-    val fg = if (dark) Color(0xFFF4EFE6) else Color(0xFF141416)
-    val sub = if (dark) Color(0xFFA6AFB5) else Color(0xFF6E6E75)
-    val line = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f)
-    val ghost = if (dark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.05f)
-    val amber = if (dark) Color(0xFFE7A76C) else Color(0xFFC1763F)
+    val bg = Color(0xFF080B10)
+    val fg = Color(0xFFF4EFE6)
+    val sub = Color(0xFFA6AFB5)
+    val line = Color.White.copy(alpha = 0.12f)
+    val ghost = Color.White.copy(alpha = 0.055f)
+    val amber = Color(0xFFE7A76C)
     val person = annualPersonaTitle(data.persona.kind)
 
     val name = annualVehicleName(data.name)

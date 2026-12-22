@@ -33,6 +33,21 @@ class AnnualReviewTest {
     }
 
     @Test
+    fun `annual review exposes first and last record dates with distinct months`() {
+        val ledger = testLedger(
+            listOf(
+                plain("2026-03-05", "停车费", 10.0),
+                plain("2026-11-20", "停车费", 10.0),
+                plain("2026-06-01", "停车费", 10.0),
+            ),
+        )
+        val data = annualReview(ledger, 2026, today)!!
+        assertEquals("2026-03-05", data.firstDate)
+        assertEquals("2026-11-20", data.lastDate)
+        assertEquals(3, data.monthsWithData)
+    }
+
+    @Test
     fun `pages hide missing mileage energy care and location`() {
         val ledger = testLedger(
             listOf(
