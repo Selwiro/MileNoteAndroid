@@ -3,7 +3,10 @@ package com.milenote.android.ui.screens.annual
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,11 +38,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +80,7 @@ import com.milenote.android.ui.MileNoteViewModel
 import com.milenote.android.ui.Today
 import com.milenote.android.ui.icons.MileNoteIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -131,16 +137,42 @@ fun AnnualReviewScreen(
         )
         return
     }
-    AnnualReviewContent(data = data)
+    AnnualReviewContent(data = data, onExit = onBack)
 }
 
 @Composable
 private fun AnnualReviewContent(
     data: AnnualReviewData,
+    onExit: () -> Unit,
 ) {
     val pages = remember(data) { annualReviewPages(data) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
     val scope = rememberCoroutineScope()
+
+    // 首次进入 / 每个页第一次到达时才播放数据动画；已看过 / 离开 / 回来都不再倒带或重播。
+    val visitedPages = remember(pages) {
+        mutableStateListOf<Boolean>().apply { repeat(pages.size) { add(false) } }
+    }
+    val opening = remember { Animatable(0f) }
+    var openingDone by remember(pages) { mutableStateOf(false) }
+    LaunchedEffect(pages) {
+        openingDone = false
+        opening.snapTo(0f)
+        opening.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 760,
+                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+            ),
+        )
+        openingDone = true
+    }
+    LaunchedEffect(pagerState, pages) {
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .collect { (page, scrolling) ->
+                if (!scrolling && page in visitedPages.indices) visitedPages[page] = true
+            }
+    }
     var selectedMonth by rememberSaveable(data.year) { mutableIntStateOf(-1) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -300,10 +332,15 @@ private fun AnnualReviewContent(
                     // targetPage 在拖拽一开始就指向目标页；settledPage 在拖过一半后跟着变。
                     // 两者比较在整个一次翻页里都给出同一个方向（+1 下一页 / -1 上一页）。
                     val direction = if (pagerState.targetPage >= pagerState.settledPage) 1f else -1f
+                    val entry = when {
+                        index == 0 && !openingDone -> opening.value
+                        visitedPages[index] -> 1f
+                        else -> (1f - abs(pageOffset)).coerceIn(0f, 1f)
+                    }
                     CompositionLocalProvider(
                         LocalAnnualPageOffset provides pageOffset,
                         LocalAnnualPageDirection provides direction,
-                        LocalAnnualPageSettled provides settled,
+                        LocalAnnualPageEntry provides entry,
                     ) {
                         AnnualReviewPageContent(
                             page = page,
@@ -316,6 +353,7 @@ private fun AnnualReviewContent(
                             onPrivacy = { privacy = it },
                             onSavePoster = ::savePoster,
                             onSharePoster = ::sharePoster,
+                            onExit = onExit,
                         )
                     }
                 }
