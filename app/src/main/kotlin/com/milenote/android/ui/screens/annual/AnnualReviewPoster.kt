@@ -44,12 +44,12 @@ internal fun AnnualPosterCard(
     privacy: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (dark) Color(0xFF0D0D0F) else Color(0xFFF2F0EB)
-    val fg = if (dark) Color(0xFFF5F5F3) else Color(0xFF141416)
-    val sub = if (dark) Color(0xFF8A8A94) else Color(0xFF6E6E75)
+    val bg = if (dark) Color(0xFF080B10) else Color(0xFFF2F0EB)
+    val fg = if (dark) Color(0xFFF4EFE6) else Color(0xFF141416)
+    val sub = if (dark) Color(0xFFA6AFB5) else Color(0xFF6E6E75)
     val line = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f)
     val ghost = if (dark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.05f)
-    val amber = Color(0xFFE09153)
+    val amber = if (dark) Color(0xFFE7A76C) else Color(0xFFC1763F)
     val person = annualPersonaTitle(data.persona.kind)
 
     val name = annualVehicleName(data.name)

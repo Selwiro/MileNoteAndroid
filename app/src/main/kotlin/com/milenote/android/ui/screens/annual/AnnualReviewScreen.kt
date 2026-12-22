@@ -3,6 +3,7 @@ package com.milenote.android.ui.screens.annual
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -76,17 +78,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.math.abs
 
-internal val AnnualBg = Color(0xFF0D0D0F)
-internal val AnnualPanel = Color(0xFF16161A)
-internal val AnnualInk = Color(0xFFF5F5F3)
-internal val AnnualBody = Color(0xFFD6D6DC)
-internal val AnnualSub = Color(0xFF9E9EA6)
-internal val AnnualDim = Color(0xFF6B6B73)
-internal val AnnualFaint = Color(0xFF3E3E45)
-internal val AnnualAmber = Color(0xFFE09153)
-internal val AnnualLine = Color(0x1FFFFFFF)
-internal val AnnualLineMid = Color(0x2BFFFFFF)
+// 2026-12-22 视觉改版：午夜墨蓝底 + 暖瓷墨色 + 黄铜 / 冰青双强调色。
+internal val AnnualBg = Color(0xFF080B10)
+internal val AnnualPanel = Color(0xFF10161D)
+internal val AnnualPanelHi = Color(0xFF18222C)
+internal val AnnualInk = Color(0xFFF4EFE6)
+internal val AnnualBody = Color(0xFFD8D2C8)
+internal val AnnualSub = Color(0xFFA6AFB5)
+internal val AnnualDim = Color(0xFF7A8791)
+internal val AnnualFaint = Color(0xFF4C5964)
+internal val AnnualAmber = Color(0xFFE7A76C)
+internal val AnnualGold = Color(0xFFF4D7B0)
+internal val AnnualGlacier = Color(0xFF8DB8B4)
+internal val AnnualLine = Color(0x1FF4EFE6)
+internal val AnnualLineMid = Color(0x33F4EFE6)
 
 /**
  * 2026 年度回顾（从用车报告进入）。
@@ -269,33 +276,38 @@ private fun AnnualReviewContent(
                 flingBehavior = PagerDefaults.flingBehavior(
                     state = pagerState,
                     pagerSnapDistance = PagerSnapDistance.atMost(1),
-                    snapPositionalThreshold = 0.08f,
+                    snapAnimationSpec = spring(
+                        dampingRatio = 0.86f,
+                        stiffness = 260f,
+                        visibilityThreshold = 1f,
+                    ),
+                    snapPositionalThreshold = 0.055f,
                 ),
             ) { index ->
                 val page = pages[index]
-                val active = pagerState.currentPage == index
-                val pagePosition = kotlin.math.abs(
-                    (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction,
-                ).coerceIn(0f, 1f)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayerScale(pagePosition),
-                ) {
-                    AnnualReviewPageContent(
-                        page = page,
-                        data = data,
-                        active = active,
-                        selectedMonth = selectedMonth,
-                        onSelectMonth = { selectedMonth = it },
-                        posterPreview = posterPreview,
-                        posterDark = posterDark,
-                        privacy = privacy,
-                        onSkin = { posterDark = it },
-                        onPrivacy = { privacy = it },
-                        onSavePoster = ::savePoster,
-                        onSharePoster = ::sharePoster,
-                    )
+                val pageOffset = (
+                    (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
+                    ).coerceIn(-1f, 1f)
+                // 离当前页只剩 42% 时就开始入场（而不是等吸附完成）：滑动还在收尾，内容已经接上。
+                val active = pagerState.currentPage == index || abs(pageOffset) < 0.42f
+                Box(Modifier.fillMaxSize().annualPageMotion(pageOffset)) {
+                    // 背景层拿同一个 pageOffset 做反向视差：内容与光晕不再是一块平板一起滑。
+                    CompositionLocalProvider(LocalAnnualPageOffset provides pageOffset) {
+                        AnnualReviewPageContent(
+                            page = page,
+                            data = data,
+                            active = active,
+                            selectedMonth = selectedMonth,
+                            onSelectMonth = { selectedMonth = it },
+                            posterPreview = posterPreview,
+                            posterDark = posterDark,
+                            privacy = privacy,
+                            onSkin = { posterDark = it },
+                            onPrivacy = { privacy = it },
+                            onSavePoster = ::savePoster,
+                            onSharePoster = ::sharePoster,
+                        )
+                    }
                 }
             }
 
@@ -346,15 +358,24 @@ private fun AnnualReviewContent(
     }
 }
 
-/** 翻页时离屏页轻微缩小 + 降透明；当前页保持完整大小。 */
-private fun Modifier.graphicsLayerScale(position: Float): Modifier =
+/**
+ * 翻页景深：当前页保持 1:1；离屏页轻微缩小、降透明、绕 X 轴微倾，并沿运动方向再让开一点，
+ * 配合页内背光反向视差形成「一页从另一页下面浮起」的层次。全程由滚动进度驱动，无额外锁帧。
+ */
+private fun Modifier.annualPageMotion(offset: Float): Modifier =
     this.then(
         Modifier.graphicsLayer {
-            val eased = position.coerceIn(0f, 1f)
-            val scale = 1f - 0.045f * eased
+            val raw = offset.coerceIn(-1f, 1f)
+            val distance = abs(raw)
+            val eased = distance * distance * (3f - 2f * distance)
+            val scale = 1f - 0.075f * eased
             scaleX = scale
             scaleY = scale
-            alpha = 1f - 0.62f * eased
+            alpha = 1f - 0.58f * eased
+            translationY = -raw * 30.dp.toPx()
+            rotationX = raw * 3.4f
+            transformOrigin = TransformOrigin(0.5f, 0.5f)
+            cameraDistance = 22f * density
         },
     )
 
