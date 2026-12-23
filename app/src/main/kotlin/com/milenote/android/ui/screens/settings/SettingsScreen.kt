@@ -110,6 +110,7 @@ import com.milenote.android.ui.components.LoadingState
 import com.milenote.android.ui.components.MarkdownText
 import com.milenote.android.ui.components.MessageBar
 import com.milenote.android.ui.components.MessageKind
+import com.milenote.android.ui.components.openManualInCustomTab
 import com.milenote.android.ui.components.SecondaryTabs
 import com.milenote.android.ui.components.SectionCard
 import com.milenote.android.ui.components.SectionHeader
@@ -1999,6 +2000,14 @@ private fun AboutPage(
                             )
                         }
                     },
+                )
+                SectionDivider()
+                SettingsMenuRow(
+                    icon = MileNoteIcons.FileText,
+                    title = tr("使用手册", "User guide (Chinese)"),
+                    subtitle = tr("Android 版怎么用", "How to use the Android app"),
+                    onClick = { openManualInCustomTab(context) },
+                    showChevron = false,
                 )
                 SectionDivider()
                 SettingsMenuRow(

@@ -1,9 +1,9 @@
 MileNote (里程志) — 第三方组件与许可证清单 / Third-party components and licenses
 
 由 ./dev-gradle.sh :app:dependencies --configuration releaseRuntimeClasspath 的解析结果生成，
-覆盖随 APK 分发的运行期依赖（共 182 个 artifact）。请勿手工编辑；新增依赖后重新生成。
+覆盖随 APK 分发的运行期依赖（共 183 个 artifact）。请勿手工编辑；新增依赖后重新生成。
 
-## Apache License 2.0 —— 全文见 apache-2.0.txt  [181]
+## Apache License 2.0 —— 全文见 apache-2.0.txt  [182]
 androidx.activity:activity-compose:1.13.0
 androidx.activity:activity-ktx:1.13.0
 androidx.activity:activity:1.13.0
@@ -14,6 +14,7 @@ androidx.appcompat:appcompat-resources:1.7.1
 androidx.arch.core:core-common:2.2.0
 androidx.arch.core:core-runtime:2.2.0
 androidx.autofill:autofill:1.0.0
+androidx.browser:browser:1.10.0
 androidx.collection:collection-jvm:1.6.0
 androidx.collection:collection-ktx:1.6.0
 androidx.collection:collection:1.6.0

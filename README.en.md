@@ -299,6 +299,7 @@ MileNoteAndroid/
 ├── domain/               # Pure Kotlin domain module
 │   └── src/test/         # Domain unit tests
 ├── gradle/               # Gradle Wrapper configuration
+├── docs/manual/          # Chinese user manual source (MkDocs)
 ├── build.sh              # Release build and archiving
 ├── dev-gradle.sh         # Development build helper
 ├── AGENTS.md             # Project conventions
@@ -534,7 +535,7 @@ The following apps informed the feature design and page layout (only information
 
 ### Full dependency list
 
-Settings → About → Open-source licenses in the app lists every runtime dependency shipped in the APK (currently 182 artifacts) with full license texts; this section only covers direct projects and data sources. The generated component list lives in [app/src/main/assets/licenses/third-party-notices.txt](app/src/main/assets/licenses/third-party-notices.txt).
+Settings → About → Open-source licenses in the app lists every runtime dependency shipped in the APK (currently 183 artifacts) with full license texts; this section only covers direct projects and data sources. The generated component list lives in [app/src/main/assets/licenses/third-party-notices.txt](app/src/main/assets/licenses/third-party-notices.txt).
 
 ## License and contributions
 

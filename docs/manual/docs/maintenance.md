@@ -12,13 +12,6 @@
 
 一个项目可以同时按时间和里程提醒，哪个先到就算到期；只设了其中一个，就只看那一个。页面上的「即将到期」「计划中」只是进度显示。
 
-<figure class="mn-figure">
-  <a href="../assets/screens/maintenance.webp" aria-label="查看保养页界面示意图原图">
-    <img src="../assets/screens/maintenance.webp" alt="保养页：上方是待办事项，列出一项已到期的项目；下方是保养计划，右上角有编辑计划按钮" width="720" height="1600" loading="lazy">
-  </a>
-  <figcaption>保养页界面示意（合成演示数据）</figcaption>
-</figure>
-
 ## 默认方案
 
 建车时打开默认方案，应用会按动力类型给一组项目：

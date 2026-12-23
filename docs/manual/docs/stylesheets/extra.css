@@ -26,7 +26,6 @@
   --mn-surface-soft: #eaf1f6;
   --mn-line: rgba(14, 38, 52, 0.11);
   --mn-card-shadow: 0 18px 42px -34px rgba(12, 35, 48, 0.45), 0 1px 2px rgba(12, 35, 48, 0.04);
-  --mn-shot-shadow: 0 32px 56px -32px rgba(12, 35, 48, 0.4), 0 0 0 1px rgba(14, 38, 52, 0.08);
 }
 
 [data-md-color-scheme="slate"] {
@@ -50,7 +49,6 @@
   --mn-surface-soft: #172127;
   --mn-line: rgba(196, 220, 234, 0.12);
   --mn-card-shadow: 0 18px 42px -34px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.25);
-  --mn-shot-shadow: 0 32px 56px -32px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 body,
@@ -251,38 +249,6 @@ body,
   color: var(--md-accent-fg-color);
   font-size: 0.67rem;
   font-weight: 700;
-}
-
-/* ---------- 文章里的图示 ---------- */
-
-.md-typeset .mn-figure {
-  max-width: 19rem;
-  margin: 1.8rem auto 2.3rem;
-  text-align: center;
-}
-
-.md-typeset .mn-figure a {
-  display: block;
-  border-radius: 20px;
-}
-
-.md-typeset .mn-figure img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 20px;
-  box-shadow: var(--mn-shot-shadow);
-}
-
-.md-typeset .mn-figure figcaption {
-  margin-top: 0.8rem;
-  color: var(--mn-soft);
-  font-size: 0.65rem;
-  line-height: 1.7;
-}
-
-.md-typeset .mn-figure--wide {
-  max-width: 38rem;
 }
 
 /* ---------- 表格与提示框 ---------- */

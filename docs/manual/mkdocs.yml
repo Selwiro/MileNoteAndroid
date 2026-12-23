@@ -56,11 +56,23 @@ markdown_extensions:
 nav:
   - 手册首页: index.md
   - 开始使用: getting-started.md
-  - 保养: maintenance.md
-  - 备份与还原: backup-and-restore.md
+  - 日常使用:
+      - 车辆与费用: cars-and-expenses.md
+      - 油耗与电耗: fuel-and-electricity.md
+      - 保养: maintenance.md
+      - 用车报告: reports.md
+      - 小票识别: receipts.md
+  - 数据与同步:
+      - 导入数据: import.md
+      - 备份与还原: backup-and-restore.md
+      - WebDAV 同步: webdav.md
+      - 数据体检: health.md
+  - 设置与其它:
+      - 设置与其它功能: settings.md
+      - 常见问题与限制: faq.md
   - 返回官网: https://selwiro.github.io/MileNoteAndroid/
 
 extra:
   generator: false
 
-copyright: 里程志 MileNote · 用户手册样板 · 适用 Android 1.1.0
+copyright: 里程志 MileNote · Android 用户手册 · 适用 1.1.0
