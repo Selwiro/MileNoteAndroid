@@ -21,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,6 +140,7 @@ internal fun AnnualPosterCard(
                 )
             }
             Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Spacer(Modifier.height(14.dp))
             Text(
@@ -159,6 +162,7 @@ internal fun AnnualPosterCard(
             Spacer(Modifier.height(1.dp))
             Text(text = Units.distanceUnit, color = sub, fontSize = 11.2.sp)
             Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Spacer(Modifier.height(13.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -217,23 +221,19 @@ internal fun AnnualPosterCard(
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 23.sp,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = annualBadgeEvidence(data.persona.kind, data),
-                color = sub,
-                fontSize = 11.2.sp,
-                lineHeight = 15.sp,
-            )
-            if (data.persona.badges.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                data.persona.badges.forEach { badge ->
-                    Text(
-                        text = "· ${annualBadgeTitle(badge)} · ${annualBadgeEvidence(badge, data)}",
-                        color = sub,
-                        fontSize = 9.6.sp,
-                        lineHeight = 14.sp,
-                    )
-                }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(18.dp).height(1.2.dp).background(amber))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = posterBadgeReason(
+                        annualBadgeEvidence(data.persona.kind, data),
+                        accent = amber,
+                    ),
+                    color = Color(0xFFCDD4D9),
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                )
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -244,6 +244,20 @@ internal fun AnnualPosterCard(
             )
         }
     }
+}
+
+/** 海报主徽章说明：数字用琥珀色提亮，其余保留柔和的灰白正文。 */
+private fun posterBadgeReason(text: String, accent: Color) = buildAnnotatedString {
+    val digitRun = Regex("[0-9][0-9,]*(?:\\.[0-9]+)?")
+    var cursor = 0
+    digitRun.findAll(text).forEach { match ->
+        if (match.range.first > cursor) append(text.substring(cursor, match.range.first))
+        pushStyle(SpanStyle(color = accent, fontWeight = FontWeight.Medium, fontSize = 13.4.sp))
+        append(match.value)
+        pop()
+        cursor = match.range.last + 1
+    }
+    if (cursor < text.length) append(text.substring(cursor))
 }
 
 @Composable

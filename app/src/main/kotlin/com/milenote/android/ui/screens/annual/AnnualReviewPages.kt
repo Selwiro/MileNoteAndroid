@@ -227,7 +227,7 @@ private fun AnnualPageFrame(
     }.coerceIn(0f, 1f)
     Box(Modifier.fillMaxSize().clipToBounds()) {
         // 页内幽灵字等装饰随页面淡入淡出，但不滑走（背景已经固定在根节点）。
-        // 进入侧与 Reveal 共用同一条落定后 1s 时间轴，不在拖动中提前亮一遍。
+        // 进入侧与 Reveal 共用同一条从手势起跑的 1s 时间轴，拖动中跟手、落定不重播。
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 alpha = decorationAlpha
@@ -314,8 +314,8 @@ private fun Reveal(
     val direction = LocalAnnualPageDirection.current
     val distance = abs(pageOffset).coerceIn(0f, 1f)
     val leaving = pageOffset * direction > 0.0001f
-    // 离开页仍按手势已翻过的比例退场；进入页使用独立时间轴，
-    // 落定后从 0 完整播放（不再继承一小段快甩已经走过的 pageOffset）。
+    // 离开页仍按手势已翻过的比例退场；进入页用同一条 1s 时间轴，
+    // 拖动中再乘 min(时间轴, 手势进度)，落定后接着走完而不重置。
     val t = if (leaving) distance else LocalAnnualPageEntry.current.coerceIn(0f, 1f)
     val weight = (delayMillis / 300f).coerceIn(0f, 1f)
     val progress = if (leaving) {
@@ -349,8 +349,8 @@ private fun smoothstep(raw: Float): Float = raw * raw * (3f - 2f * raw)
 
 /**
  * 页内数据动作的进度（0→1），由 [LocalAnnualPageEntry] 驱动：
- * 拖拽中随翻页进度显示，页面落定后统一从 0 完整播放 1.0s 的入场时间轴。
- * 离页不倒带；再次回来也会重新播放（不再使用 visited 直接置 1）。
+ * 从手势开始就启动 1.0s 时间轴；拖动中用 min(时间轴, 手势进度) 跟手，
+ * 落定后同一时间轴继续走完（不重置），离页不倒带。
  */
 @Composable
 private fun settleProgress(

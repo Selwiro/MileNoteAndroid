@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,9 +150,12 @@ private fun AnnualReviewContent(
 
     val opening = remember { Animatable(0f) }
     var openingDone by remember(pages) { mutableStateOf(false) }
-    // 翻页落定后的整页入场时间轴：与手势速度脱钩，每页每次都从 0 完整播到 1。
+    // 一次翻页只有这一条入场时间轴：手指一按就开始计时，拖动与落定共用同一条 1s。
+    // 启动点用DragInteraction（整段拖拽稳定为true），不用isScrollInProgress的瞬态。
     val pageEntry = remember(pages) { Animatable(1f) }
-    var pageEntryMotion by remember(pages) { mutableIntStateOf(0) }
+    var entryFromPage by remember(pages) { mutableIntStateOf(0) }
+    var entryStarts by remember(pages) { mutableIntStateOf(0) }
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(pages) {
         openingDone = false
         opening.snapTo(0f)
@@ -165,24 +168,14 @@ private fun AnnualReviewContent(
         )
         openingDone = true
     }
-    LaunchedEffect(pagerState, pages) {
-        var first = true
-        snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPage }
-            .collect { (scrolling, _) ->
-                // 初始组合不是一次「翻页」：首屏仍走 760ms 的 opening。
-                if (first) {
-                    first = false
-                } else if (scrolling) {
-                    // 一动手就把旧时间轴清零并取消，避免上一页动画在后台跑完；拖动中 Reveal 仍跟手势。
-                    pageEntry.snapTo(0f)
-                } else {
-                    // 落定：无论刚才甩得有多快，都重新从头播放一条固定的 1.0s 入场。
-                    pageEntryMotion += 1
-                }
-            }
+    LaunchedEffect(isDragged) {
+        if (isDragged) {
+            entryFromPage = pagerState.currentPage
+            entryStarts += 1
+        }
     }
-    LaunchedEffect(pageEntryMotion) {
-        if (pageEntryMotion > 0) {
+    LaunchedEffect(entryStarts, pages) {
+        if (entryStarts > 0) {
             pageEntry.snapTo(0f)
             pageEntry.animateTo(
                 targetValue = 1f,
@@ -284,6 +277,8 @@ private fun AnnualReviewContent(
     fun goTo(index: Int) {
         val target = index.coerceIn(0, pages.lastIndex)
         if (target != pagerState.currentPage) {
+            entryFromPage = pagerState.currentPage
+            entryStarts += 1
             scope.launch {
                 pagerState.animateScrollToPage(
                     page = target,
@@ -361,15 +356,24 @@ private fun AnnualReviewContent(
                     // 两者比较在整个一次翻页里都给出同一个方向（+1 下一页 / -1 上一页）。
                     val direction = if (pagerState.targetPage >= pagerState.settledPage) 1f else -1f
                     val leavingPage = pageOffset * direction > 0.0001f
+                    // 不用 isScrollInProgress 选入场公式：它在抬手→fling 接管之间会瞬态 false，
+                    // 会让已跟手的新页突然跳到 pageEntry(1) 再弹回（看起来闪两下）。
+                    val atRest = abs(pageOffset) < 0.0001f
                     val entry = when {
                         index == 0 && !openingDone -> opening.value
-                        pagerState.isScrollInProgress -> {
-                            // 拖拽中只让旧页退场，新页保持隐藏；不再先跟 pageOffset 亮一遍。
-                            // 页面一动就层把 pageEntry 归零，落定后只播这一条 1s 时间轴。
-                            if (leavingPage || abs(pageOffset) < 0.0001f) 1f else 0f
+                        leavingPage -> 1f
+                        atRest -> if (index == pagerState.currentPage) {
+                            // 落定后继续同一时间轴；拖一半取消回原页则直接是完整页。
+                            if (index == entryFromPage) 1f else pageEntry.value
+                        } else {
+                            0f
                         }
-                        index == pagerState.currentPage -> pageEntry.value
-                        else -> 0f
+                        // 进入页恢复跟手：min(1s 时间轴, 手势拖入进度)。拖动时不会被快甩剪掉，
+                        // 落定(pageOffset=0)后同一时间轴继续走完，不会回 0 重播。
+                        else -> minOf(
+                            pageEntry.value,
+                            (1f - abs(pageOffset)).coerceIn(0f, 1f),
+                        )
                     }
                     CompositionLocalProvider(
                         LocalAnnualPageOffset provides pageOffset,

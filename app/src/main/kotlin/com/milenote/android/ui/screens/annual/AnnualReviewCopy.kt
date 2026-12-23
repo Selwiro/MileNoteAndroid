@@ -112,20 +112,20 @@ internal fun annualPersonaQuote(kind: AnnualBadgeKind): String = when (kind) {
 internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData): String {
     val km = Format.fmt(data.totalKm)
     return when (kind) {
-        AnnualBadgeKind.EXPLORER -> tr("全年跑了 %s 公里", "You drove %s km this year", km)
+        AnnualBadgeKind.EXPLORER -> tr("跑了 %s 公里", "You drove %s km", km)
         AnnualBadgeKind.GOLDEN_FOOT -> tr(
             "平均油耗 %s",
             "Average fuel use %s",
             annualRate(data.energy.fuel, electric = false),
         )
         AnnualBadgeKind.COMMUTER -> tr(
-            "全年充电 %d 次、加油 %d 次",
+            "充电 %d 次、加油 %d 次",
             "%d charges · %d fill-ups",
             data.energy.electric?.count ?: 0,
             data.energy.fuel?.count ?: 0,
         )
         AnnualBadgeKind.DEAL_HUNTER -> tr(
-            "全年优惠合计 %s%s",
+            "优惠合计 %s%s",
             "Discounts total %s%s",
             Units.currencySymbol,
             Format.money(data.discountTotal),
@@ -135,10 +135,10 @@ internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData):
             "Records in %d months",
             data.monthsWithData,
         )
-        AnnualBadgeKind.CLUB -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
-        AnnualBadgeKind.CAREFUL -> tr("全年 %d 次养护", "%d care visits this year", data.care?.visits ?: 0)
+        AnnualBadgeKind.CLUB -> tr("行驶 %s 公里", "You drove %s km", km)
+        AnnualBadgeKind.CAREFUL -> tr("%d 次养护", "%d care visits", data.care?.visits ?: 0)
         AnnualBadgeKind.DUAL -> tr(
-            "全年加油 %d 次、充电 %d 次",
+            "加油 %d 次、充电 %d 次",
             "Fuel %d times · Charged %d times",
             data.energy.fuel?.count ?: 0,
             data.energy.electric?.count ?: 0,
@@ -149,14 +149,14 @@ internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData):
             annualRate(data.energy.electric, electric = true),
         )
         AnnualBadgeKind.REGULAR -> tr(
-            "「%s」全年到访 %d 次",
-            "%s · %d visits this year",
+            "「%s」到访 %d 次",
+            "%s · %d visits",
             data.topLocation?.name.orEmpty(),
             data.topLocation?.visits ?: 0,
         )
-        AnnualBadgeKind.FRESH -> tr("全年记了 %d 笔", "%d entries this year", data.recordCount)
+        AnnualBadgeKind.FRESH -> tr("记了 %d 笔", "%d entries", data.recordCount)
         AnnualBadgeKind.FIRST_TRIP -> tr(
-            "第一笔记录在 %s",
+            "第一笔在 %s",
             "First record on %s",
             annualDateMonthDay(data.firstDate),
         )
