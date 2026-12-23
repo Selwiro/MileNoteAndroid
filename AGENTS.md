@@ -6,7 +6,7 @@
 
 ## 现状
 
-- **1.1.0（versionCode 112，导入体验更新，2026-12-01 已发布）**；之后按 semver（`1.1.x` 修 bug、`1.2.0` 加功能）。包名 `com.milenote.android`，
+- **1.2.0（versionCode 113，年度回顾 / 市级油价 / 手册入口，2026-12-23 已发布）**；之后按 semver（`1.2.x` 修 bug、`1.3.0` 加功能）。包名 `com.milenote.android`，
   minSdk 26 / targetSdk 36 / compileSdk 37（Android 17 局域网 WebDAV 授权留到 1.1）。界面中英双语（我的 → 外观 → 语言）。
 - Kotlin 2.4.21 + Jetpack Compose（BOM 2026.09.00、material3 1.5.0-beta02）+ Material 3 Expressive；
   AGP 9.5.0 / Gradle 9.6.0。**版本矩阵是实测跑通的，不要随手升级。**
@@ -60,7 +60,7 @@ wrapper 发行包下载慢时改 `gradle/wrapper/gradle-wrapper.properties` 的 
 
 ## 验收（每次 UI 改动）
 
-1. `./dev-gradle.sh :domain:test :app:testDebugUnitTest` 全绿（2026-12-01 基线 domain 557 + app 461）；
+1. `./dev-gradle.sh :domain:test :app:testDebugUnitTest` 全绿（2026-12-23 基线 domain 572 + app 487）；
 2. `./dev-gradle.sh :app:assembleDebug` 通过；
 3. **只要动了界面，就按「1.0× / 1.3× / 2.0× 字号 × 中 / 英」至少各看一眼**（模拟器
    `adb shell settings put system font_scale 1.0|1.3|2.0` + 我的 → 外观 → 语言），

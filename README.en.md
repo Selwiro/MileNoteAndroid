@@ -29,14 +29,16 @@ The complete user guide is currently available in Simplified Chinese: [MileNote 
 
 ## Roadmap
 
-**1.0.0 is out** (2026-11-20, vc 110); the feature scope is frozen and 1.0.x only takes fixes and small improvements.
+**1.2.0 is out** (2026-12-23, vc 113) — year-in-review journal, city-level fuel prices, Chinese user guide entry, refreshed icons and one-tap odometer adoption, plus regression fixes.
 
 **Release plan:**
 
 - **1.0.0:** the first stable release (shipped 2026-11-20) — multi-vehicle management, energy analysis, service plans, the vehicle report, the data check, folder backups and two-device sync.
-- **1.0.x:** fixes and small improvements.
-- **1.1:** complex-header imports and custom date ranges for the report; **1.2:** quick odometer updates and vehicle to-dos.
-- After that, version numbers follow Semantic Versioning (SemVer).
+- **1.0.1:** OCR unit-price and derived-amount fixes (shipped 2026-11-24).
+- **1.1.0:** Bear XLSX multi-sheet import, target vehicle, multi-sheet sessions and per-category row editing (shipped 2026-12-01).
+- **1.2.0:** year-in-review journal, city-level fuel prices, Chinese user guide entry, icon refresh and one-tap odometer adoption (shipped 2026-12-23).
+- **Next 1.x:** complex-header imports, custom date reports, quick odometer updates and vehicle to-dos; fixes and small improvements ship as patch releases.
+- Version numbers follow Semantic Versioning (SemVer).
 
 Feature requests are welcome in [GitHub Issues](https://github.com/Selwiro/MileNoteAndroid/issues). A feature that hasn't been scheduled is not part of the roadmap yet.
 
