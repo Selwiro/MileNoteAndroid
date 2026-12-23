@@ -104,7 +104,13 @@ internal fun AnnualPosterCard(
                 Box(Modifier.size(6.5.dp).background(amber, CircleShape))
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = tr("里程志 · 二零二六年度纪念", "MileNote · The 2026 yearbook"),
+                    // 标题年份跟随本次回顾的年份，回看往年 / 跨年后不能写死 2026。
+                    text = tr(
+                        "里程志 · %s年度纪念",
+                        "MileNote · The %d yearbook",
+                        annualYearInChinese(data.year),
+                        data.year,
+                    ),
                     color = sub,
                     fontSize = 9.6.sp,
                     letterSpacing = 1.5.sp,
@@ -144,7 +150,7 @@ internal fun AnnualPosterCard(
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Spacer(Modifier.height(14.dp))
             Text(
-                text = tr("今年一共跑了", "Kilometres travelled"),
+                text = annualDistanceYearLabel(data.year),
                 color = sub,
                 fontSize = 10.4.sp,
                 letterSpacing = 1.1.sp,

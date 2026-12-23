@@ -9,7 +9,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -58,8 +60,11 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -203,7 +208,8 @@ private fun AnnualReviewContent(
     val configuration = LocalConfiguration.current
     val windowWidthPx = with(baseDensity) { configuration.screenWidthDp.dp.toPx() }
     val windowHeightPx = with(baseDensity) { configuration.screenHeightDp.dp.toPx() }
-    val captureScale = minOf(
+    // 只是把 1080×1920 的离屏手账在屏幕上缩到窗口内（几乎透明），不再缩小录制分辨率。
+    val previewScale = minOf(
         1f,
         windowWidthPx / (360f * 3f),
         windowHeightPx / (640f * 3f),
@@ -267,7 +273,7 @@ private fun AnnualReviewContent(
     }
 
     // 每次换皮肤 / 隐私开关都重录一次离屏手账；预览显示的正是导出用的那张位图。
-    LaunchedEffect(data, privacy) {
+    LaunchedEffect(data, privacy, previewScale) {
         posterPreview = null
         withFrameNanos { }
         withFrameNanos { }
@@ -292,11 +298,18 @@ private fun AnnualReviewContent(
     }
 
     Box(Modifier.fillMaxSize().background(AnnualBg)) {
-        // 离屏 1080×1920 手账：只负责录制，放在最底层且几乎透明；真正的屏幕内容会盖住它。
-        CompositionLocalProvider(LocalDensity provides Density(3f * captureScale, 1f)) {
+        // 离屏 1080×1920 手账：固定 3× 密度、360×640dp 布局，始终按原生 1080×1920 录制；
+        // 窗口更窄 / 更矮（720p 屏、分屏、横屏）只把这份离屏内容缩到窗口内显示（几乎透明），
+        // 不再降低录制分辨率再放大 —— 那样小屏导出的字会发虚。
+        CompositionLocalProvider(LocalDensity provides Density(3f, 1f)) {
             Box(
                 Modifier
-                    .size(360.dp, 640.dp)
+                    .requiredSize(360.dp, 640.dp)
+                    .graphicsLayer {
+                        scaleX = previewScale
+                        scaleY = previewScale
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }
                     .alpha(0.01f)
                     .clearAndSetSemantics { },
             ) {
@@ -319,9 +332,77 @@ private fun AnnualReviewContent(
             }
         }
 
+        val canGoPrev = pagerState.currentPage > 0
+        val canGoNext = pagerState.currentPage < pages.lastIndex
+
         // 背景只画一次、不随翻页移动：整页缩放 / 淡出 / 倾斜 / 视差全部删除。
         AnnualBackdrop()
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                // 左右各 48dp 的边缘轻点翻页：不再叠在上层的 clickable 热区，
+                // 而是在 Final 阶段判断手指是否被内容（月份柱 / 保存按钮等）消费：
+                // 内容自己处理了就绝不抢点击；空白处的轻点才翻页。
+                .pointerInput(pagerState, pages) {
+                    val edgeWidth = 48.dp.toPx()
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial,
+                        )
+                        val direction = when {
+                            down.position.x <= edgeWidth && pagerState.currentPage > 0 -> -1
+                            down.position.x >= size.width - edgeWidth &&
+                                pagerState.currentPage < pages.lastIndex -> 1
+                            else -> 0
+                        }
+                        if (direction != 0) {
+                            var handledByChild = false
+                            var cancelled = false
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    handledByChild = change.isConsumed
+                                    break
+                                }
+                                if (
+                                    event.changes.any { it.id != down.id && it.pressed } ||
+                                    (change.position - down.position).getDistance() > touchSlop
+                                ) {
+                                    cancelled = true
+                                    break
+                                }
+                            }
+                            if (!handledByChild && !cancelled) {
+                                goTo(pagerState.currentPage + direction)
+                            }
+                        }
+                    }
+                }
+                .semantics {
+                    // 读屏用户的可访问替代：边缘轻点在语义树里暴露为自定义操作。
+                    customActions = buildList {
+                        if (canGoPrev) {
+                            add(
+                                CustomAccessibilityAction(tr("上一页", "Previous page")) {
+                                    goTo(pagerState.currentPage - 1)
+                                    true
+                                },
+                            )
+                        }
+                        if (canGoNext) {
+                            add(
+                                CustomAccessibilityAction(tr("下一页", "Next page")) {
+                                    goTo(pagerState.currentPage + 1)
+                                    true
+                                },
+                            )
+                        }
+                    }
+                },
+        ) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -396,30 +477,6 @@ private fun AnnualReviewContent(
                     }
                 }
             }
-
-            // 左右边缘 32dp 轻点翻页：全屏时仍可单手切换上一页 / 下一页。
-            if (pagerState.currentPage > 0) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxHeight()
-                        .width(32.dp)
-                        .clickableWithoutIndication(tr("上一页", "Previous page")) {
-                            goTo(pagerState.currentPage - 1)
-                        },
-                )
-            }
-            if (pagerState.currentPage < pages.lastIndex) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .width(32.dp)
-                        .clickableWithoutIndication(tr("下一页", "Next page")) {
-                            goTo(pagerState.currentPage + 1)
-                        },
-                )
-            }
         }
 
         toast?.let { message ->
@@ -443,14 +500,6 @@ private fun AnnualReviewContent(
         }
     }
 }
-
-/** 可点击的无涟漪区域（左右边缘 invisible tap）。 */
-private fun Modifier.clickableWithoutIndication(
-    label: String,
-    onClick: () -> Unit,
-): Modifier = this
-    .semantics { contentDescription = label }
-    .clickable(onClickLabel = label, onClick = onClick)
 
 @Composable
 private fun AnnualFallback(

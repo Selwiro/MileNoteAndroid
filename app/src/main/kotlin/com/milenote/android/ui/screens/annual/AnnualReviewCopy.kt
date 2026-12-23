@@ -12,6 +12,7 @@ import com.milenote.android.i18n.DataLabels
 import com.milenote.android.i18n.I18n
 import com.milenote.android.i18n.Units
 import com.milenote.android.i18n.tr
+import com.milenote.android.ui.Today
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -47,7 +48,8 @@ internal fun annualReviewOpening(data: AnnualReviewData, currentYear: Int): Stri
         return if (isCurrentYear) {
             tr("今年一共记录了 %d 个月。", "You kept records in %d months this year.", months)
         } else {
-            tr("%d 年一共记录了 %d 个月。", "You kept records in %d months in %d.", data.year, months)
+            // 英文占位符顺序必须和中文参数顺序一致：先 year 再 months。
+            tr("%d 年一共记录了 %d 个月。", "%d was the year you kept records in %d months.", data.year, months)
         }
     }
     return if (isCurrentYear) {
@@ -61,7 +63,7 @@ internal fun annualReviewOpening(data: AnnualReviewData, currentYear: Int): Stri
     } else {
         tr(
             "从 %s的第一笔，到 %s的最后一笔，%d 年一共记录了 %d 个月。",
-            "From your first entry on %s to your last on %s, you kept records in %d months in %d.",
+            "From your first entry on %s to your last on %s, %d was the year you kept records in %d months.",
             first,
             last,
             data.year,
@@ -69,6 +71,24 @@ internal fun annualReviewOpening(data: AnnualReviewData, currentYear: Int): Stri
         )
     }
 }
+
+/**
+ * 年份的中文逐位写法（2026 → 二零二六），只给「年度纪念 / 手账」标题这类装饰性文案用。
+ * 海报标题里的年份必须来自 data.year，不能写死成某一年。
+ */
+internal fun annualYearInChinese(year: Int): String =
+    year.toString().map { digit -> "零一二三四五六七八九"[digit - '0'] }.joinToString("")
+
+/**
+ * 里程页 / 手账上的「一共跑了」标签：当前年用「今年」，回看往年带年份，
+ * 免得 2025 年的回顾在标题里仍说「今年」。
+ */
+internal fun annualDistanceYearLabel(year: Int): String =
+    if (year == Today.current.year) {
+        tr("今年一共跑了", "Kilometres travelled this year")
+    } else {
+        tr("%d 年一共跑了", "Kilometres travelled in %d", year)
+    }
 
 internal fun annualBadgeTitle(kind: AnnualBadgeKind): String = when (kind) {
     AnnualBadgeKind.EXPLORER -> tr("远行探索者", "Long-Distance Explorer")

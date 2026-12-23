@@ -2233,5 +2233,9 @@ private fun annualEntryPreview(year: Int, recordCount: Int, distanceKm: Double?)
             )
         }
     }
-    return tr("今年记下 %d 笔", "%d entries this year", recordCount)
+    return if (year == Today.current.year) {
+        tr("今年记下 %d 笔", "%d entries this year", recordCount)
+    } else {
+        tr("%d 年记下 %d 笔", "In %d you logged %d entries", year, recordCount)
+    }
 }

@@ -873,7 +873,7 @@ internal fun AnnualMileagePage(data: AnnualReviewData, active: Boolean) {
         top = {
             Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    ChapterLabel(tr("今年一共跑了", "Kilometres travelled this year"))
+                    ChapterLabel(annualDistanceYearLabel(data.year))
                     Spacer(Modifier.height(6.dp))
                     CountUp(
                         value = total,
