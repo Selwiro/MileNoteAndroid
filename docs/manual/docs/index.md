@@ -48,7 +48,7 @@
 
 - **日常使用：** [车辆与费用](cars-and-expenses.md)、[油耗与电耗](fuel-and-electricity.md)、[保养](maintenance.md)、[用车报告](reports.md)、[小票识别](receipts.md)
 - **数据与同步：** [导入数据](import.md)、[备份与还原](backup-and-restore.md)、[WebDAV 同步](webdav.md)、[数据体检](health.md)
-- **其它：** [设置与其它功能](settings.md)、[常见问题与限制](faq.md)
+- **其它：** [设置与其它功能](settings.md)、[数据与隐私](privacy.md)、[常见问题与限制](faq.md)
 
 ## 说明
 

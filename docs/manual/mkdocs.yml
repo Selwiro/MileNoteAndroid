@@ -69,6 +69,7 @@ nav:
       - 数据体检: health.md
   - 设置与其它:
       - 设置与其它功能: settings.md
+      - 数据与隐私: privacy.md
       - 常见问题与限制: faq.md
   - 返回官网: https://selwiro.github.io/MileNoteAndroid/
 
