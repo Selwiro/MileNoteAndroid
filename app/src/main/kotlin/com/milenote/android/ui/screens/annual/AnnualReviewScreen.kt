@@ -38,7 +38,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,12 +148,11 @@ private fun AnnualReviewContent(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
     val scope = rememberCoroutineScope()
 
-    // 首次进入 / 每个页第一次到达时才播放数据动画；已看过 / 离开 / 回来都不再倒带或重播。
-    val visitedPages = remember(pages) {
-        mutableStateListOf<Boolean>().apply { repeat(pages.size) { add(false) } }
-    }
     val opening = remember { Animatable(0f) }
     var openingDone by remember(pages) { mutableStateOf(false) }
+    // 翻页落定后的整页入场时间轴：与手势速度脱钩，每页每次都从 0 完整播到 1。
+    val pageEntry = remember(pages) { Animatable(1f) }
+    var pageEntryMotion by remember(pages) { mutableIntStateOf(0) }
     LaunchedEffect(pages) {
         openingDone = false
         opening.snapTo(0f)
@@ -168,10 +166,32 @@ private fun AnnualReviewContent(
         openingDone = true
     }
     LaunchedEffect(pagerState, pages) {
-        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
-            .collect { (page, scrolling) ->
-                if (!scrolling && page in visitedPages.indices) visitedPages[page] = true
+        var first = true
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPage }
+            .collect { (scrolling, _) ->
+                // 初始组合不是一次「翻页」：首屏仍走 760ms 的 opening。
+                if (first) {
+                    first = false
+                } else if (scrolling) {
+                    // 一动手就把旧时间轴清零并取消，避免上一页动画在后台跑完；拖动中 Reveal 仍跟手势。
+                    pageEntry.snapTo(0f)
+                } else {
+                    // 落定：无论刚才甩得有多快，都重新从头播放一条固定的 1.0s 入场。
+                    pageEntryMotion += 1
+                }
             }
+    }
+    LaunchedEffect(pageEntryMotion) {
+        if (pageEntryMotion > 0) {
+            pageEntry.snapTo(0f)
+            pageEntry.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 1000,
+                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+                ),
+            )
+        }
     }
     var selectedMonth by rememberSaveable(data.year) { mutableIntStateOf(-1) }
     var privacy by rememberSaveable { mutableStateOf(false) }
@@ -340,10 +360,15 @@ private fun AnnualReviewContent(
                     // targetPage 在拖拽一开始就指向目标页；settledPage 在拖过一半后跟着变。
                     // 两者比较在整个一次翻页里都给出同一个方向（+1 下一页 / -1 上一页）。
                     val direction = if (pagerState.targetPage >= pagerState.settledPage) 1f else -1f
+                    val leavingPage = pageOffset * direction > 0.0001f
                     val entry = when {
                         index == 0 && !openingDone -> opening.value
-                        visitedPages[index] -> 1f
-                        else -> (1f - abs(pageOffset)).coerceIn(0f, 1f)
+                        pagerState.isScrollInProgress -> {
+                            // 离开页不回退（手一松还在原处），进入页继续跟拖拽进度。
+                            if (leavingPage) 1f else (1f - abs(pageOffset)).coerceIn(0f, 1f)
+                        }
+                        index == pagerState.currentPage -> pageEntry.value
+                        else -> 0f
                     }
                     CompositionLocalProvider(
                         LocalAnnualPageOffset provides pageOffset,

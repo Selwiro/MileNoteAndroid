@@ -213,6 +213,9 @@ private fun AnnualPageFrame(
     bottom: @Composable ColumnScope.() -> Unit,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     footerHeight: Dp = 72.dp,
+    // 第 4 页专用：四块作为同级模块，由 SpaceBetween 手动算出三个等距间隙。
+    // 普通字号用等分高度，大字号仍改纵向滚动并排成固定 18dp 的阅读流。
+    equalFlow: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val pageOffset = LocalAnnualPageOffset.current
     Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -238,11 +241,18 @@ private fun AnnualPageFrame(
                         .verticalScroll(rememberScrollState())
                         .padding(top = 68.dp, bottom = 24.dp),
                 ) {
-                    top()
-                    Spacer(Modifier.height(18.dp))
-                    stage()
-                    Spacer(Modifier.height(16.dp))
-                    bottom()
+                    if (equalFlow != null) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) { equalFlow() }
+                    } else {
+                        top()
+                        Spacer(Modifier.height(18.dp))
+                        stage()
+                        Spacer(Modifier.height(16.dp))
+                        bottom()
+                    }
                     footer?.let {
                         Spacer(Modifier.height(8.dp))
                         it.invoke(this)
@@ -250,13 +260,20 @@ private fun AnnualPageFrame(
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(top = 68.dp)) {
-                    top()
-                    Spacer(Modifier.height(18.dp))
-                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                        stage()
+                    if (equalFlow != null) {
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) { equalFlow() }
+                    } else {
+                        top()
+                        Spacer(Modifier.height(18.dp))
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            stage()
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        bottom()
                     }
-                    Spacer(Modifier.height(16.dp))
-                    bottom()
                     if (footerHeight > 0.dp) {
                         Box(
                             Modifier.fillMaxWidth().height(footerHeight),
@@ -289,8 +306,9 @@ private fun Reveal(
     val direction = LocalAnnualPageDirection.current
     val distance = abs(pageOffset).coerceIn(0f, 1f)
     val leaving = pageOffset * direction > 0.0001f
-    // 对离开页 t = 已翻过的比例；对进入页 t = 已经进入的比例。
-    val t = if (leaving) distance else 1f - distance
+    // 离开页仍按手势已翻过的比例退场；进入页使用独立时间轴，
+    // 落定后从 0 完整播放（不再继承一小段快甩已经走过的 pageOffset）。
+    val t = if (leaving) distance else LocalAnnualPageEntry.current.coerceIn(0f, 1f)
     val weight = (delayMillis / 300f).coerceIn(0f, 1f)
     val progress = if (leaving) {
         val start = 0.02f + 0.18f * weight
@@ -323,8 +341,8 @@ private fun smoothstep(raw: Float): Float = raw * raw * (3f - 2f * raw)
 
 /**
  * 页内数据动作的进度（0→1），由 [LocalAnnualPageEntry] 驱动：
- * 第一次进入时随翻页进度一起完成；已看过的页恒为 1。
- * active 保留旧调用签名，不再用它来 snap 回 0 —— 离页不倒带，回看不重播。
+ * 拖拽中随翻页进度显示，页面落定后统一从 0 完整播放 1.0s 的入场时间轴。
+ * 离页不倒带；再次回来也会重新播放（不再使用 visited 直接置 1）。
  */
 @Composable
 private fun settleProgress(
@@ -1966,20 +1984,40 @@ internal fun AnnualSpendPage(
             "${Units.currencySymbol}${Format.money(it.amount)}",
         )
     }
+    val hasShares = topCats.isNotEmpty() && data.totalSpend > 0.0
+    val shares = if (hasShares) {
+        buildList {
+            topCats.forEach {
+                add(
+                    DataLabels.category(it.name, data.profile) to
+                        (it.value / data.totalSpend * 100).roundToInt(),
+                )
+            }
+            val remainder = data.totalSpend - topCats.sumOf { it.value }
+            if (remainder > 0.005) {
+                add(tr("其他", "Other") to (remainder / data.totalSpend * 100).roundToInt())
+            }
+        }
+    } else {
+        emptyList()
+    }
+    val monthTitle = if (I18n.english) {
+        "${annualMonthLabel(activeIndex + 1)} ${data.year}"
+    } else {
+        "${data.year} 年 ${activeIndex + 1} 月"
+    }
+    val caption = buildString {
+        append(tr("共记了 %d 笔", "%d entries", activeCount))
+        if (activeIndex == peakIndex && activeAmount > 0.0) {
+            append(tr(" · 全年花销最高", " · highest month"))
+        }
+    }
 
-    AnnualPageFrame(
-        decoration = {
-            MonumentText(
-                text = tr("账", "¥"),
-                fontSize = 154,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 10.dp, y = 20.dp),
-            )
-        },
-        top = {
-            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
-                Column {
+    // 第 4 页的四个同级模块。别页仍走 top/stage/bottom；这页统一走 equalFlow，
+    // 让三个模块间隙由 SpaceBetween 平分（由 AnnualPageFrame 在普通字号下提供固定高度）。
+    val totalBlock: @Composable () -> Unit = {
+        Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+            Column {
                 if (LocalDensity.current.fontScale >= 1.5f || I18n.english) {
                     ChapterLabel(
                         tr("全年养车总花销", "Total spent on the car this year"),
@@ -2036,105 +2074,107 @@ internal fun AnnualSpendPage(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                if (topCats.isNotEmpty() && data.totalSpend > 0.0) {
-                    val shares = buildList {
-                        topCats.forEach {
-                            add(
-                                DataLabels.category(it.name, data.profile) to
-                                    (it.value / data.totalSpend * 100).roundToInt(),
+            }
+        }
+    }
+    val categoryBlock: @Composable () -> Unit = {
+        if (hasShares) {
+            Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
+                CategoryShareCard(items = shares, active = active)
+            }
+        }
+    }
+    val monthlyBlock: @Composable () -> Unit = {
+        Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+            MonthlySpendPanel(
+                monthTitle = monthTitle,
+                caption = caption,
+                amount = activeAmount,
+                active = active,
+            )
+        }
+    }
+    val chartBlock: @Composable () -> Unit = {
+        Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth().height(238.dp)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        for (i in 1..3) {
+                            val y = size.height * i / 4f
+                            drawLine(
+                                color = AnnualInk.copy(alpha = 0.045f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.dp.toPx(),
                             )
                         }
-                        val remainder = data.totalSpend - topCats.sumOf { it.value }
-                        if (remainder > 0.005) {
-                            add(tr("其他", "Other") to (remainder / data.totalSpend * 100).roundToInt())
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 1.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        monthly.forEachIndexed { index, value ->
+                            SpendBar(
+                                index = index,
+                                value = value,
+                                maxValue = maxValue,
+                                selected = index == activeIndex,
+                                peak = index == peakIndex,
+                                active = active,
+                                onSelect = onSelectMonth,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    CategoryShareCard(items = shares, active = active)
+                }
+                Spacer(Modifier.height(9.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = tr("点按月份查看明细", "Tap a month for details"),
+                        color = AnnualDim,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.weight(0.85f),
+                    )
+                    if (maxExpenseText != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = maxExpenseText,
+                            color = AnnualSub,
+                            fontSize = 11.5.sp,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.6f),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    AnnualPageFrame(
+        decoration = {
+            MonumentText(
+                text = tr("账", "¥"),
+                fontSize = 154,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 10.dp, y = 20.dp),
+            )
         },
+        top = {},
         stage = {},
-        bottom = {
-            Reveal(active = active, delayMillis = 120, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth()) {
-                    val monthTitle = if (I18n.english) {
-                        "${annualMonthLabel(activeIndex + 1)} ${data.year}"
-                    } else {
-                        "${data.year} 年 ${activeIndex + 1} 月"
-                    }
-                    val caption = buildString {
-                        append(tr("共记了 %d 笔", "%d entries", activeCount))
-                        if (activeIndex == peakIndex && activeAmount > 0.0) {
-                            append(tr(" · 全年花销最高", " · highest month"))
-                        }
-                    }
-                    MonthlySpendPanel(
-                        monthTitle = monthTitle,
-                        caption = caption,
-                        amount = activeAmount,
-                        active = active,
-                    )
-                    Spacer(Modifier.height(16.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(238.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    for (i in 1..3) {
-                        val y = size.height * i / 4f
-                        drawLine(
-                            color = AnnualInk.copy(alpha = 0.045f),
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 1.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    monthly.forEachIndexed { index, value ->
-                        SpendBar(
-                            index = index,
-                            value = value,
-                            maxValue = maxValue,
-                            selected = index == activeIndex,
-                            peak = index == peakIndex,
-                            active = active,
-                            onSelect = onSelectMonth,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    text = tr("点按月份查看明细", "Tap a month for details"),
-                    color = AnnualDim,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.weight(0.85f),
-                )
-                if (maxExpenseText != null) {
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = maxExpenseText,
-                        color = AnnualSub,
-                        fontSize = 11.5.sp,
-                        textAlign = TextAlign.End,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1.6f),
-                    )
-                }
-            }
-                }
-            }
+        bottom = {},
+        equalFlow = {
+            totalBlock()
+            categoryBlock()
+            monthlyBlock()
+            chartBlock()
         },
         footer = {
             Reveal(active = active, delayMillis = 240, modifier = Modifier.fillMaxWidth()) {
@@ -2428,12 +2468,16 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
         },
         stage = {
             Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
-                CareTicket(
-                    data = data,
-                    care = care,
-                    location = location,
-                    active = active,
-                )
+                // 票据整块 rotate(-0.8°) 后右上角会向上越出约 2.5dp；
+                // Reveal 有 clipToBounds，留 6dp 安全边，避免把 1dp 上边框裁掉一段。
+                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    CareTicket(
+                        data = data,
+                        care = care,
+                        location = location,
+                        active = active,
+                    )
+                }
             }
         },
         bottom = {
@@ -2471,23 +2515,17 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
     )
 }
 
-/** 第五页底部：一句照料寄语，放进整宽圆角矩形，成为与上方票据呼应的收束。 */
+/** 第五页底部：一句照料寄语，只保留很淡的圆角底和中性描边，视觉层级低于票据。 */
 @Composable
 private fun CareMottoCard() {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF18232B), Color(0xFF0D131A))))
-            .border(
-                1.dp,
-                Brush.horizontalGradient(
-                    listOf(AnnualAmber.copy(alpha = 0.32f), AnnualInk.copy(alpha = 0.08f)),
-                ),
-                shape,
-            )
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .background(AnnualInk.copy(alpha = 0.025f))
+            .border(1.dp, AnnualInk.copy(alpha = 0.075f), shape)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -2495,10 +2533,10 @@ private fun CareMottoCard() {
                 "每次按时打理，\n都是为了下一段安心出发",
                 "Every timely bit of care,\nfor the next worry-free departure.",
             ),
-            color = AnnualBody,
+            color = AnnualSub,
             fontFamily = FontFamily.Serif,
-            fontSize = 20.sp,
-            lineHeight = 32.sp,
+            fontSize = 18.sp,
+            lineHeight = 29.sp,
             textAlign = TextAlign.Center,
             fontWeight = FontWeight.Normal,
         )
@@ -2865,23 +2903,17 @@ private fun PersonaBadgeRow(data: AnnualReviewData) {
     }
 }
 
-/** 第六页底部：只有两行描述在该圆角矩形里；称号徽章在框外。 */
+/** 第六页底部：只有两行描述在该圆角矩形里；称号徽章在框外。框只做低对比弱提示。 */
 @Composable
 private fun PersonaEvidenceCard(data: AnnualReviewData) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF18222B), Color(0xFF0D1319))))
-            .border(
-                1.dp,
-                Brush.horizontalGradient(
-                    listOf(AnnualInk.copy(alpha = 0.14f), AnnualAmber.copy(alpha = 0.10f), AnnualInk.copy(alpha = 0.06f)),
-                ),
-                shape,
-            )
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .background(AnnualInk.copy(alpha = 0.025f))
+            .border(1.dp, AnnualInk.copy(alpha = 0.075f), shape)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
