@@ -1,0 +1,66 @@
+site_name: 里程志用户手册
+site_description: 里程志 MileNote 的 Android 用户手册
+site_url: https://selwiro.github.io/MileNoteAndroid/manual/
+docs_dir: docs
+use_directory_urls: true
+
+theme:
+  name: material
+  language: zh
+  logo: assets/brand/brand-tile.png
+  favicon: assets/brand/favicon-32.png
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: 切换到深色模式
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: 切换到浅色模式
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search:
+      lang:
+        - zh
+        - en
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      permalink_title: 复制本节链接
+  - pymdownx.details
+
+nav:
+  - 手册首页: index.md
+  - 开始使用: getting-started.md
+  - 保养: maintenance.md
+  - 备份与还原: backup-and-restore.md
+  - 返回官网: https://selwiro.github.io/MileNoteAndroid/
+
+extra:
+  generator: false
+
+copyright: 里程志 MileNote · 用户手册样板 · 适用 Android 1.1.0
