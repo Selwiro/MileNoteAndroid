@@ -290,6 +290,7 @@ button { font: inherit; color: inherit; }
 [data-theme="dark"] .icon-btn .ico-sun { display: none; }
 [data-theme="dark"] .icon-btn .ico-moon { display: block; }
 
+.doc-link,
 .lang-switch {
   padding: 7px 14px;
   border: 1px solid var(--line);
@@ -300,6 +301,7 @@ button { font: inherit; color: inherit; }
   text-decoration: none;
   transition: border-color .16s ease, color .16s ease;
 }
+.doc-link:hover,
 .lang-switch:hover { border-color: var(--line-2); color: var(--ink); }
 
 /* ---------- 入场动效（只在有 JS 时启用） ---------- */
@@ -429,6 +431,12 @@ button { font: inherit; color: inherit; }
   background: color-mix(in srgb, var(--surface) 62%, transparent);
   white-space: nowrap;
 }
+.meta-row a {
+  color: var(--brand-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.meta-row a:hover { text-decoration: underline; }
 
 .release-line {
   margin-top: 10px;
@@ -894,6 +902,7 @@ button { font: inherit; color: inherit; }
   .wrap { width: min(100% - 36px, var(--wrap)); }
   .header-inner { width: min(100% - 32px, var(--wrap)); gap: 8px; }
   .header-actions { gap: 7px; }
+  .doc-link { display: none; }
   .brand { gap: 8px; }
   .brand .brand-latin { display: none; }
   .brand .brand-name { font-size: 16px; }
