@@ -2,7 +2,6 @@ package com.milenote.android.ui.screens.annual
 
 import com.milenote.android.domain.calc.AnnualBadgeKind
 import com.milenote.android.domain.calc.AnnualEnergy
-import com.milenote.android.domain.calc.AnnualPersonaKind
 import com.milenote.android.domain.calc.AnnualReviewData
 import com.milenote.android.domain.calc.AnnualReviewPage
 import com.milenote.android.domain.calc.Dates
@@ -71,62 +70,59 @@ internal fun annualReviewOpening(data: AnnualReviewData, currentYear: Int): Stri
     }
 }
 
-internal fun annualPersonaTitle(kind: AnnualPersonaKind): String = when (kind) {
-    AnnualPersonaKind.EXPLORER -> tr("远行探索者", "Long-Distance Explorer")
-    AnnualPersonaKind.COMMUTER -> tr("纯电通勤达人", "Electric Commuter")
-    AnnualPersonaKind.GOLDEN_FOOT -> tr("黄金右脚", "Golden Foot")
-    AnnualPersonaKind.DEAL_HUNTER -> tr("精打细算老司机", "The Careful Spender")
-    AnnualPersonaKind.CHRONICLER -> tr("长期主义记录官", "The Steady Chronicler")
-    AnnualPersonaKind.FRESH -> tr("崭新启程", "Fresh Start")
-}
-
-internal fun annualPersonaQuote(kind: AnnualPersonaKind): String = when (kind) {
-    AnnualPersonaKind.EXPLORER -> tr("路有多远，\n就把它记多远。", "However far the road runs, you kept the measure.")
-    AnnualPersonaKind.COMMUTER -> tr(
-        "城里安静用电，远行随时出发，\n两边都不将就。",
-        "Quiet electric miles in town, ready for the long road any time.",
-    )
-    AnnualPersonaKind.GOLDEN_FOOT -> tr("脚感很稳，\n每一滴油都算数。", "A steady right foot — every drop of fuel counts.")
-    AnnualPersonaKind.DEAL_HUNTER -> tr("该省的地方省，\n该走的路不省。", "Spend less where it counts, but never on the road ahead.")
-    AnnualPersonaKind.CHRONICLER -> tr(
-        "把每一次出发，\n都安安静静地记下来。",
-        "Every departure is quietly written down.",
-    )
-    AnnualPersonaKind.FRESH -> tr("路还长，\n故事才写了个开头。", "The road is long; the story has only just begun.")
-}
-
 internal fun annualBadgeTitle(kind: AnnualBadgeKind): String = when (kind) {
-    AnnualBadgeKind.EXPLORER -> annualPersonaTitle(AnnualPersonaKind.EXPLORER)
-    AnnualBadgeKind.COMMUTER -> annualPersonaTitle(AnnualPersonaKind.COMMUTER)
-    AnnualBadgeKind.GOLDEN_FOOT -> annualPersonaTitle(AnnualPersonaKind.GOLDEN_FOOT)
-    AnnualBadgeKind.DEAL_HUNTER -> annualPersonaTitle(AnnualPersonaKind.DEAL_HUNTER)
-    AnnualBadgeKind.CHRONICLER -> annualPersonaTitle(AnnualPersonaKind.CHRONICLER)
-    AnnualBadgeKind.FRESH -> annualPersonaTitle(AnnualPersonaKind.FRESH)
+    AnnualBadgeKind.EXPLORER -> tr("远行探索者", "Long-Distance Explorer")
+    AnnualBadgeKind.GOLDEN_FOOT -> tr("黄金右脚", "Golden Foot")
+    AnnualBadgeKind.COMMUTER -> tr("纯电通勤达人", "Electric Commuter")
+    AnnualBadgeKind.DEAL_HUNTER -> tr("精打细算老司机", "The Careful Spender")
+    AnnualBadgeKind.CHRONICLER -> tr("长期主义记录官", "The Steady Chronicler")
     AnnualBadgeKind.CLUB -> tr("万公里俱乐部", "10k-km Club")
-    AnnualBadgeKind.LEAN -> tr("低耗通勤", "Low-Energy Commuter")
-    AnnualBadgeKind.DUAL -> tr("油电双全", "Best of Both")
-    AnnualBadgeKind.REGULAR -> tr("常客补能", "Regular Stop")
     AnnualBadgeKind.CAREFUL -> tr("养护有方", "Well Maintained")
+    AnnualBadgeKind.DUAL -> tr("油电双全", "Best of Both")
+    AnnualBadgeKind.LEAN -> tr("低耗通勤", "Low-Energy Commuter")
+    AnnualBadgeKind.REGULAR -> tr("常客补能", "Regular Stop")
+    AnnualBadgeKind.FRESH -> tr("崭新启程", "Fresh Start")
     AnnualBadgeKind.FIRST_TRIP -> tr("第一笔足迹", "First Footprint")
     AnnualBadgeKind.ROOKIE -> tr("新手上路", "New on the Road")
 }
 
+internal fun annualPersonaQuote(kind: AnnualBadgeKind): String = when (kind) {
+    AnnualBadgeKind.EXPLORER -> tr("路有多远，\n就把它记多远。", "However far the road runs, you kept the measure.")
+    AnnualBadgeKind.COMMUTER -> tr(
+        "城里安静用电，远行随时出发，\n两边都不将就。",
+        "Quiet electric miles in town, ready for the long road any time.",
+    )
+    AnnualBadgeKind.GOLDEN_FOOT -> tr("脚感很稳，\n每一滴油都算数。", "A steady right foot — every drop of fuel counts.")
+    AnnualBadgeKind.DEAL_HUNTER -> tr("该省的地方省，\n该走的路不省。", "Spend less where it counts, but never on the road ahead.")
+    AnnualBadgeKind.CHRONICLER -> tr(
+        "把每一次出发，\n都安安静静地记下来。",
+        "Every departure is quietly written down.",
+    )
+    AnnualBadgeKind.FRESH -> tr("路还长，\n故事才写了个开头。", "The road is long; the story has only just begun.")
+    AnnualBadgeKind.CLUB -> tr("一万公里，\n都是一脚一脚攒下来的。", "Ten thousand kilometres, one journey at a time.")
+    AnnualBadgeKind.LEAN -> tr("每一度电，\n都走在该走的路上。", "Every kilowatt-hour went exactly where it should.")
+    AnnualBadgeKind.DUAL -> tr("城里用电，远行用油，\n两种节奏都从容。", "Electric in town, fuel on the open road — two paces, both easy.")
+    AnnualBadgeKind.REGULAR -> tr("常去的地方，\n总有熟悉的一盏灯。", "The places you return to always leave a light on.")
+    AnnualBadgeKind.CAREFUL -> tr("先把它照顾好，\n再放心出发。", "Look after the car first; the road can wait.")
+    AnnualBadgeKind.FIRST_TRIP -> tr("故事，\n是从第一笔开始的。", "Every story starts with a single first entry.")
+    AnnualBadgeKind.ROOKIE -> tr("路还长，\n这些记录只是开始。", "The road is long; these records are only the beginning.")
+}
+
+/** 徽章下方的事实句：只说数据，不写门槛、也不写「达到 XX 线」。 */
 internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData): String {
     val km = Format.fmt(data.totalKm)
-    val year = data.year
     return when (kind) {
-        AnnualBadgeKind.EXPLORER -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
+        AnnualBadgeKind.EXPLORER -> tr("全年跑了 %s 公里", "You drove %s km this year", km)
+        AnnualBadgeKind.GOLDEN_FOOT -> tr(
+            "平均油耗 %s",
+            "Average fuel use %s",
+            annualRate(data.energy.fuel, electric = false),
+        )
         AnnualBadgeKind.COMMUTER -> tr(
-            "全年充电 %d 次 · 加油 %d 次",
+            "全年充电 %d 次、加油 %d 次",
             "%d charges · %d fill-ups",
             data.energy.electric?.count ?: 0,
             data.energy.fuel?.count ?: 0,
-        )
-        AnnualBadgeKind.GOLDEN_FOOT -> tr(
-            "平均油耗 %s · %d 段满箱区间",
-            "%s average · %d full-tank spans",
-            annualRate(data.energy.fuel, electric = false),
-            data.energy.fuel?.intervals ?: 0,
         )
         AnnualBadgeKind.DEAL_HUNTER -> tr(
             "全年优惠合计 %s%s",
@@ -139,23 +135,18 @@ internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData):
             "Records in %d months",
             data.monthsWithData,
         )
-        AnnualBadgeKind.FRESH -> tr(
-            "全年 %d 笔记录 · 第一笔在 %s",
-            "%d entries · first on %s",
-            data.recordCount,
-            annualDateMonthDay(data.firstDate).ifBlank { "—" },
-        )
         AnnualBadgeKind.CLUB -> tr("全年行驶 %s 公里", "You drove %s km this year", km)
-        AnnualBadgeKind.LEAN -> tr(
-            "平均电耗 %s",
-            "Average consumption %s",
-            annualRate(data.energy.electric, electric = true),
-        )
+        AnnualBadgeKind.CAREFUL -> tr("全年 %d 次养护", "%d care visits this year", data.care?.visits ?: 0)
         AnnualBadgeKind.DUAL -> tr(
-            "加油 %d 次 + 充电 %d 次",
-            "%d fuel fills + %d charges",
+            "全年加油 %d 次、充电 %d 次",
+            "Fuel %d times · Charged %d times",
             data.energy.fuel?.count ?: 0,
             data.energy.electric?.count ?: 0,
+        )
+        AnnualBadgeKind.LEAN -> tr(
+            "纯电平均电耗 %s",
+            "Average electricity use %s",
+            annualRate(data.energy.electric, electric = true),
         )
         AnnualBadgeKind.REGULAR -> tr(
             "「%s」全年到访 %d 次",
@@ -163,18 +154,13 @@ internal fun annualBadgeEvidence(kind: AnnualBadgeKind, data: AnnualReviewData):
             data.topLocation?.name.orEmpty(),
             data.topLocation?.visits ?: 0,
         )
-        AnnualBadgeKind.CAREFUL -> tr("全年 %d 次细心养护", "%d care visits this year", data.care?.visits ?: 0)
+        AnnualBadgeKind.FRESH -> tr("全年记了 %d 笔", "%d entries this year", data.recordCount)
         AnnualBadgeKind.FIRST_TRIP -> tr(
-            "%d 年首笔记录在 %s",
-            "First record in %d · %s",
-            year,
+            "第一笔记录在 %s",
+            "First record on %s",
             annualDateMonthDay(data.firstDate),
         )
-        AnnualBadgeKind.ROOKIE -> if (I18n.english) {
-            "%d entries · %s km · %d".format(Locale.US, data.recordCount, km, year)
-        } else {
-            "$year 年 · ${data.recordCount} 笔 · $km 公里"
-        }
+        AnnualBadgeKind.ROOKIE -> tr("%s 公里", "%s km", km)
     }
 }
 

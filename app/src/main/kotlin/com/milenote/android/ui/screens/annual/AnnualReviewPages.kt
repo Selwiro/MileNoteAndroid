@@ -218,11 +218,19 @@ private fun AnnualPageFrame(
     equalFlow: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val pageOffset = LocalAnnualPageOffset.current
+    val pageEntry = LocalAnnualPageEntry.current
+    val pageLeaving = pageOffset * LocalAnnualPageDirection.current > 0.0001f
+    val decorationAlpha = if (pageLeaving) {
+        1f - abs(pageOffset)
+    } else {
+        pageEntry
+    }.coerceIn(0f, 1f)
     Box(Modifier.fillMaxSize().clipToBounds()) {
         // 页内幽灵字等装饰随页面淡入淡出，但不滑走（背景已经固定在根节点）。
+        // 进入侧与 Reveal 共用同一条落定后 1s 时间轴，不在拖动中提前亮一遍。
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                alpha = (1f - abs(pageOffset)).coerceIn(0f, 1f)
+                alpha = decorationAlpha
             },
         ) { decoration() }
 
@@ -2816,7 +2824,7 @@ private fun TicketBarcode(active: Boolean, modifier: Modifier = Modifier) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun AnnualPersonaPage(data: AnnualReviewData, active: Boolean) {
-    val title = annualPersonaTitle(data.persona.kind)
+    val title = annualBadgeTitle(data.persona.kind)
     AnnualPageFrame(
         top = {
             Reveal(active = active, modifier = Modifier.fillMaxWidth()) {
@@ -3107,10 +3115,14 @@ private fun PersonaMedallion(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "${Format.fmt(data.totalKm)} ${Units.distanceUnit}",
+                text = annualBadgeEvidence(data.persona.kind, data),
                 color = AnnualSub,
-                fontSize = 12.sp,
-                letterSpacing = 0.5.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                letterSpacing = 0.3.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
         }

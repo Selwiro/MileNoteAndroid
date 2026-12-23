@@ -49,7 +49,7 @@ internal fun AnnualPosterCard(
     val line = Color.White.copy(alpha = 0.12f)
     val ghost = Color.White.copy(alpha = 0.055f)
     val amber = Color(0xFFE7A76C)
-    val person = annualPersonaTitle(data.persona.kind)
+    val person = annualBadgeTitle(data.persona.kind)
 
     val name = annualVehicleName(data.name)
     val meta = buildList {
@@ -198,7 +198,8 @@ internal fun AnnualPosterCard(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(Modifier.height(15.dp))
+            // 余量放在印记区上方：徽章名下面不能再被一个 weight 空白撑开。
+            Spacer(Modifier.weight(1f))
             Box(Modifier.fillMaxWidth().height(1.dp).background(line))
             Spacer(Modifier.height(13.dp))
             Text(
@@ -216,7 +217,25 @@ internal fun AnnualPosterCard(
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 23.sp,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = annualBadgeEvidence(data.persona.kind, data),
+                color = sub,
+                fontSize = 11.2.sp,
+                lineHeight = 15.sp,
+            )
+            if (data.persona.badges.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                data.persona.badges.forEach { badge ->
+                    Text(
+                        text = "· ${annualBadgeTitle(badge)} · ${annualBadgeEvidence(badge, data)}",
+                        color = sub,
+                        fontSize = 9.6.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = tr("里程志 · 记录每一段真实的路", "MileNote · Every mile, truly recorded"),
                 color = sub,

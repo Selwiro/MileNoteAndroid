@@ -17,16 +17,6 @@ enum class AnnualReviewPage {
     POSTER,
 }
 
-/** 主称号（优先级从高到低，见 [annualReview]）。 */
-enum class AnnualPersonaKind {
-    EXPLORER,
-    COMMUTER,
-    GOLDEN_FOOT,
-    DEAL_HUNTER,
-    CHRONICLER,
-    FRESH,
-}
-
 /**
  * 两枚荣誉徽章；不足两枚时由 [FIRST_TRIP] / [ROOKIE] 兜底。
  *
@@ -64,8 +54,29 @@ enum class AnnualBadgeKind {
 }
 
 data class AnnualPersona(
-    val kind: AnnualPersonaKind,
+    /** 按 [annualBadgeRarityOrder] 排序后的第 1 枚；其余两枚在 [badges]。 */
+    val kind: AnnualBadgeKind,
     val badges: List<AnnualBadgeKind>,
+)
+
+/**
+ * 徽章稀缺度（从高到低），主徽章和两枚附属徽章共用同一个池。
+ * 普通年份按条件命中后排序，排第一的就是主徽章。
+ */
+internal val annualBadgeRarityOrder: List<AnnualBadgeKind> = listOf(
+    AnnualBadgeKind.EXPLORER,
+    AnnualBadgeKind.GOLDEN_FOOT,
+    AnnualBadgeKind.COMMUTER,
+    AnnualBadgeKind.DEAL_HUNTER,
+    AnnualBadgeKind.CHRONICLER,
+    AnnualBadgeKind.CLUB,
+    AnnualBadgeKind.CAREFUL,
+    AnnualBadgeKind.DUAL,
+    AnnualBadgeKind.LEAN,
+    AnnualBadgeKind.REGULAR,
+    AnnualBadgeKind.FRESH,
+    AnnualBadgeKind.FIRST_TRIP,
+    AnnualBadgeKind.ROOKIE,
 )
 
 /** 一条能量流（燃油或电荷）的年度数字。 */
@@ -289,8 +300,9 @@ fun annualReviewPages(data: AnnualReviewData): List<AnnualReviewPage> = buildLis
 private val CARE_CATEGORIES = setOf("保养", "维修", "汽车美容")
 
 /**
- * 主称号按固定优先级命中；两枚徽章从数据候选里取，避免与主称号重复。
- * 候选不足时补 [AnnualBadgeKind.FIRST_TRIP] / [AnnualBadgeKind.ROOKIE]，让每辆车都有两枚。
+ * 所有徽章进同一个候选池，按 [annualBadgeRarityOrder] 排序后取前三：
+ * 第 1 = 主徽章，第 2/3 = 两枚附属徽章。候选不足时按旧规则补
+ * [AnnualBadgeKind.FIRST_TRIP] / [AnnualBadgeKind.ROOKIE]。
  */
 private fun personaFor(
     profile: EnergyProfile,
@@ -307,58 +319,40 @@ private fun personaFor(
     topLocationVisits: Int,
     careVisits: Int,
 ): AnnualPersona {
-    // 用户给定的六条称号规则（主称号与附加徽章共用，不再另造同义标签）。
+    // 所有徽章共用一个条件池；条件本身没有等级，稀缺度只来自下面的排序表。
     val explorer = (totalKm ?: 0.0) >= 20_000.0
-    val commuter = profile == EnergyProfile.DUAL && electricCount > 0 && electricCount >= fuelCount * 3
     val goldenFoot = fuelRate != null && fuelRate <= 6.5 && fuelIntervals >= 5
+    val commuter = profile == EnergyProfile.DUAL && electricCount > 0 && electricCount >= fuelCount * 3
     val dealHunter = discountTotal >= 300.0
     val chronicler = monthsWithData >= 10
-    val title = when {
-        explorer -> AnnualPersonaKind.EXPLORER
-        commuter -> AnnualPersonaKind.COMMUTER
-        goldenFoot -> AnnualPersonaKind.GOLDEN_FOOT
-        dealHunter -> AnnualPersonaKind.DEAL_HUNTER
-        chronicler -> AnnualPersonaKind.CHRONICLER
-        else -> AnnualPersonaKind.FRESH
-    }
-    // 同一个名声不在主称号和徽章里出现两次；数据徽章仍保留原有避重。
-    val titleBadge = when (title) {
-        AnnualPersonaKind.EXPLORER -> AnnualBadgeKind.EXPLORER
-        AnnualPersonaKind.COMMUTER -> AnnualBadgeKind.COMMUTER
-        AnnualPersonaKind.GOLDEN_FOOT -> AnnualBadgeKind.GOLDEN_FOOT
-        AnnualPersonaKind.DEAL_HUNTER -> AnnualBadgeKind.DEAL_HUNTER
-        AnnualPersonaKind.CHRONICLER -> AnnualBadgeKind.CHRONICLER
-        AnnualPersonaKind.FRESH -> AnnualBadgeKind.FRESH
-    }
-    val legacyExclusion = when (title) {
-        AnnualPersonaKind.EXPLORER -> AnnualBadgeKind.CLUB
-        AnnualPersonaKind.COMMUTER -> AnnualBadgeKind.DUAL
-        else -> null
-    }
-    // 用户给的荣誉优先：先取除主称号外的其他命中项（按给定顺序）。
-    val userHonors = buildList {
+
+    val earned = buildList {
         if (explorer) add(AnnualBadgeKind.EXPLORER)
-        if (commuter) add(AnnualBadgeKind.COMMUTER)
         if (goldenFoot) add(AnnualBadgeKind.GOLDEN_FOOT)
+        if (commuter) add(AnnualBadgeKind.COMMUTER)
         if (dealHunter) add(AnnualBadgeKind.DEAL_HUNTER)
         if (chronicler) add(AnnualBadgeKind.CHRONICLER)
-        if (title == AnnualPersonaKind.FRESH) add(AnnualBadgeKind.FRESH)
-    }
-    // 再补保留的数据徽章：万公里俱乐部 / 低耗通勤 / 油电双全 / 常客补能 / 养护有方。
-    val dataBadges = buildList {
         if ((totalKm ?: 0.0) >= 10_000.0) add(AnnualBadgeKind.CLUB)
-        if (electricRate != null && electricRate <= 15.0) add(AnnualBadgeKind.LEAN)
-        if (fuelCount > 0 && electricCount > 0) add(AnnualBadgeKind.DUAL)
-        if (topLocationVisits >= 8) add(AnnualBadgeKind.REGULAR)
         if (careVisits >= 4) add(AnnualBadgeKind.CAREFUL)
-    }
-    val badges = (userHonors + dataBadges)
-        .filter { it != titleBadge && it != legacyExclusion }
-        .take(2)
-        .toMutableList()
-    if (badges.size < 2 && firstDate != null) badges.add(AnnualBadgeKind.FIRST_TRIP)
-    if (badges.size < 2 && recordCount > 0) badges.add(AnnualBadgeKind.ROOKIE)
-    return AnnualPersona(kind = title, badges = badges.take(2))
+        if (fuelCount > 0 && electricCount > 0) add(AnnualBadgeKind.DUAL)
+        if (electricRate != null && electricRate <= 15.0) add(AnnualBadgeKind.LEAN)
+        if (topLocationVisits >= 8) add(AnnualBadgeKind.REGULAR)
+    }.filterNot {
+        // 同一事实不重复占名额：更高的里程/通勤章已命中时，不再挂同义的低阶章。
+        (explorer && it == AnnualBadgeKind.CLUB) ||
+            (commuter && it == AnnualBadgeKind.DUAL)
+    }.toMutableList()
+
+    // 没有命中正经徽章时才给「崭新启程」；第一笔足迹 / 新手上路只做兜底补位。
+    if (earned.isEmpty()) earned.add(AnnualBadgeKind.FRESH)
+    if (earned.size < 3 && firstDate != null) earned.add(AnnualBadgeKind.FIRST_TRIP)
+    if (earned.size < 3 && recordCount > 0) earned.add(AnnualBadgeKind.ROOKIE)
+
+    val ranked = earned.distinct().sortedBy { annualBadgeRarityOrder.indexOf(it) }
+    return AnnualPersona(
+        kind = ranked.first(),
+        badges = ranked.drop(1).take(2),
+    )
 }
 
 private fun annualEnergy(

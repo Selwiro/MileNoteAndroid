@@ -364,8 +364,9 @@ private fun AnnualReviewContent(
                     val entry = when {
                         index == 0 && !openingDone -> opening.value
                         pagerState.isScrollInProgress -> {
-                            // 离开页不回退（手一松还在原处），进入页继续跟拖拽进度。
-                            if (leavingPage) 1f else (1f - abs(pageOffset)).coerceIn(0f, 1f)
+                            // 拖拽中只让旧页退场，新页保持隐藏；不再先跟 pageOffset 亮一遍。
+                            // 页面一动就层把 pageEntry 归零，落定后只播这一条 1s 时间轴。
+                            if (leavingPage || abs(pageOffset) < 0.0001f) 1f else 0f
                         }
                         index == pagerState.currentPage -> pageEntry.value
                         else -> 0f
