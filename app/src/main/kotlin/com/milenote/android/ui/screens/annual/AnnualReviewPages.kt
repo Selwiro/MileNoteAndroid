@@ -2476,9 +2476,9 @@ internal fun AnnualCarePage(data: AnnualReviewData, active: Boolean) {
         },
         stage = {
             Reveal(active = active, delayMillis = 140, modifier = Modifier.fillMaxWidth()) {
-                // 票据整块 rotate(-0.8°) 后右上角会向上越出约 2.5dp；
-                // Reveal 有 clipToBounds，留 6dp 安全边，避免把 1dp 上边框裁掉一段。
-                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                // 票据整块 rotate(-0.8°) 后上沿和左右边都会越出约 2.5dp；
+                // Reveal 有 clipToBounds，四边都留 6dp 安全边，避免裁掉 1dp 边框。
+                Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
                     CareTicket(
                         data = data,
                         care = care,
