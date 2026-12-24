@@ -766,6 +766,20 @@ button { font: inherit; color: inherit; }
   color: rgba(255, 255, 255, 0.55);
   font-variant-numeric: tabular-nums;
 }
+.cta-alt {
+  margin-top: 8px;
+  max-width: 42em;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 12.5px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.cta-alt a {
+  color: rgba(255, 255, 255, 0.86);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cta-alt a:hover { color: #ffffff; }
 
 .cta-shot {
   position: relative;
