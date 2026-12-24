@@ -16,9 +16,19 @@
 
 [官方网站](https://selwiro.github.io/MileNoteAndroid/) · [用户手册](https://selwiro.github.io/MileNoteAndroid/manual/) · [问题反馈](https://github.com/Selwiro/MileNoteAndroid/issues)
 
+## 主要功能
+
+- **费用管理**：记录加油、充电、停车、保险、维修、保养等支出，统计费用构成、支出趋势与用车成本。
+- **能耗分析**：根据加油、充电记录统计平均油耗、电耗与油费、电费，并按时间查看历史变化。
+- **保养管理**：设置保养计划，按日期或里程跟踪到期项目，完成保养后自动安排下一次，并记录维修保养历史。
+- **用车报告**：查看月报、年报与累计报告，包含费用、里程和能耗，可保存或分享图片；年报可查看年度回顾。
+- **小票识别**：在本机识别加油小票和加油机屏幕，辅助填写实付金额、加油量、油价和日期，识别后可核对修改。
+- **多车管理**：支持燃油、插电混动和纯电多车，每辆车独立记账，费用、能耗与保养分别统计。
+- **数据管理**：导入小熊油耗、钱迹和 CSV，导出 CSV / Excel；完整备份与还原，WebDAV 同步。
+
 ## 安装与更新
 
-[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/get-it-on-github.png" alt="Get it on GitHub" height="56">](https://github.com/Selwiro/MileNoteAndroid/releases/latest) [<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="56">](obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D)
+[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/get-it-on-github.png?v=20261225" alt="Get it on GitHub" height="56">](https://github.com/Selwiro/MileNoteAndroid/releases/latest) [<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="56">](obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D)
 
 ## 开发
 
