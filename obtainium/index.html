@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>用 Obtainium 打开 · 里程志 MileNote</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1115" media="(prefers-color-scheme: dark)">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('milenote-theme');
+        document.documentElement.dataset.theme = stored === 'dark' || stored === 'light'
+          ? stored
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="../assets/style.css?v=20261223b">
+</head>
+<body>
+  <main class="wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100svh;padding-block:36px">
+    <section class="cta-panel" style="grid-template-columns:minmax(0,1fr);width:100%;max-width:680px">
+      <span class="cta-glow" aria-hidden="true"></span>
+      <div class="cta-copy">
+        <span class="eyebrow eyebrow-light">OBTAINIUM</span>
+        <h1 style="margin-top:14px;font-size:clamp(1.68rem,3.1vw,2.4rem);line-height:1.25;letter-spacing:-0.03em">用 Obtainium 打开里程志</h1>
+        <p id="status" aria-live="polite">正在尝试打开 Obtainium。如果没有自动跳转，请点下面的按钮。</p>
+        <div class="actions">
+          <a class="btn btn-light btn-lg" id="open-obtainium" href="obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D">用 Obtainium 打开</a>
+        </div>
+        <p class="cta-alt">还没有安装 Obtainium？请先<a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">从官网安装</a>，或<a href="../#download">下载 APK</a>。打开后按提示确认添加即可。本页没有统计或追踪。</p>
+        <p class="cta-alt"><a href="../">返回官方网站</a> · <a href="../en/obtainium/" hreflang="en" lang="en">English</a></p>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var link = document.getElementById('open-obtainium');
+      var status = document.getElementById('status');
+      var left = false;
+      window.addEventListener('blur', function () { left = true; });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) left = true;
+      });
+      setTimeout(function () {
+        window.location.href = link.getAttribute('href');
+      }, 250);
+      setTimeout(function () {
+        if (!left) status.textContent = '没有自动打开？请点下面的按钮，并确认手机已安装 Obtainium。';
+      }, 2500);
+    })();
+  </script>
+</body>
+</html>

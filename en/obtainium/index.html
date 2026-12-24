@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open with Obtainium · MileNote</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1115" media="(prefers-color-scheme: dark)">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('milenote-theme');
+        document.documentElement.dataset.theme = stored === 'dark' || stored === 'light'
+          ? stored
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="../../assets/style.css?v=20261223b">
+</head>
+<body>
+  <main class="wrap" style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100svh;padding-block:36px">
+    <section class="cta-panel" style="grid-template-columns:minmax(0,1fr);width:100%;max-width:680px">
+      <span class="cta-glow" aria-hidden="true"></span>
+      <div class="cta-copy">
+        <span class="eyebrow eyebrow-light">OBTAINIUM</span>
+        <h1 style="margin-top:14px;font-size:clamp(1.68rem,3.1vw,2.4rem);line-height:1.25;letter-spacing:-0.03em">Open MileNote with Obtainium</h1>
+        <p id="status" aria-live="polite">Opening Obtainium. If nothing happens, tap the button below.</p>
+        <div class="actions">
+          <a class="btn btn-light btn-lg" id="open-obtainium" href="obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D">Open in Obtainium</a>
+        </div>
+        <p class="cta-alt">Don’t have Obtainium yet? <a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">Get it from the official site</a>, or <a href="../#download">download the APK</a>. Confirm the prompt when Obtainium opens. This page has no analytics or tracking.</p>
+        <p class="cta-alt"><a href="../">Back to the website</a> · <a href="../../obtainium/" hreflang="zh-CN" lang="zh-CN">简体中文</a></p>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var link = document.getElementById('open-obtainium');
+      var status = document.getElementById('status');
+      var left = false;
+      window.addEventListener('blur', function () { left = true; });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) left = true;
+      });
+      setTimeout(function () {
+        window.location.href = link.getAttribute('href');
+      }, 250);
+      setTimeout(function () {
+        if (!left) status.textContent = 'Didn’t open? Tap the button below and check that Obtainium is installed.';
+      }, 2500);
+    })();
+  </script>
+</body>
+</html>
