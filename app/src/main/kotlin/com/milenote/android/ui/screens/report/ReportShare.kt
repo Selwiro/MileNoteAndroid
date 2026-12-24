@@ -545,7 +545,7 @@ private fun ReportShareCard(data: ReportData, ledger: Ledger, modifier: Modifier
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                     Image(
-                        painter = painterResource(R.mipmap.ic_launcher_foreground),
+                        painter = painterResource(R.drawable.brand_icon_card),
                         contentDescription = null,
                         // 前景层中央 72dp 才是可见图标；36dp 让卡片正好撑满 24dp。
                         modifier = Modifier.requiredSize(36.dp),

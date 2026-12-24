@@ -1945,13 +1945,13 @@ private fun AboutPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 应用真实图标：logo.png 自带的圆角卡片（含阴影），不再套背景层。
+                    // 应用真实图标：页内仍用带白卡片 + 阴影的 logo；桌面图标前景已改为纯图案。
                     Box(
                         modifier = Modifier.size(56.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            painter = painterResource(R.mipmap.ic_launcher_foreground),
+                            painter = painterResource(R.drawable.brand_icon_card),
                             contentDescription = null,
                             // 前景层中央 72dp 才是可见图标；84dp 让卡片正好撑满 56dp。
                             modifier = Modifier.requiredSize(84.dp),
