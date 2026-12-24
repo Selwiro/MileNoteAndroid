@@ -28,7 +28,7 @@
 
 ## 安装与更新
 
-[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/get-it-on-github.png?v=20261225" alt="Get it on GitHub" height="56">](https://github.com/Selwiro/MileNoteAndroid/releases/latest) [<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="56">](obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D)
+[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/get-it-on-github.png?v=20261225" alt="Get it on GitHub" height="56">](https://github.com/Selwiro/MileNoteAndroid/releases/latest) [<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="56">](https://selwiro.github.io/MileNoteAndroid/obtainium/)
 
 ## 开发
 
