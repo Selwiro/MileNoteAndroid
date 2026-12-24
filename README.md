@@ -15,6 +15,18 @@
 
 [**官网与下载**](https://selwiro.github.io/MileNoteAndroid/)  · [**用户手册**](https://selwiro.github.io/MileNoteAndroid/manual/)  · [问题反馈](https://github.com/Selwiro/MileNoteAndroid/issues)
 
+## 安装与更新
+
+可直接从[官网](https://selwiro.github.io/MileNoteAndroid/)或 [GitHub Releases](https://github.com/Selwiro/MileNoteAndroid/releases) 下载 APK。想少手动下载、自动收到新版本，可以用 [Obtainium](https://obtainium.imranr.dev/) 订阅本仓库：
+
+[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="48">](obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D)
+
+1. 先安装 [Obtainium](https://obtainium.imranr.dev/)（另一个开源应用，不是里程志的一部分）。
+2. 点上方徽章；或在 Obtainium 右下角点「添加」，粘贴 `https://github.com/Selwiro/MileNoteAndroid`。
+3. 确认添加即可。Obtainium 默认只取正式 Release；下载 APK 后由 Android 校验证书与已安装版本一致再覆盖更新。
+
+Obtainium 是可选的更新方式：不装它也可以手动下载 APK，应用内「我的 → 关于 → 检查更新」也照旧可用。
+
 ## 界面预览
 
 截图取自内置演示数据（全部为合成示例）。界面会随版本迭代调整；具体怎么操作以[用户手册](https://selwiro.github.io/MileNoteAndroid/manual/)为准，最新截图见[官方网站](https://selwiro.github.io/MileNoteAndroid/#screens)。

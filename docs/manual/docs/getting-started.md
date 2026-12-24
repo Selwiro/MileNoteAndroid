@@ -12,6 +12,11 @@
 
 底栏是「总览」「油耗 / 能耗」「＋」「保养」「我的」。燃油车的第二项叫「油耗」，插混和纯电叫「能耗」。「＋」不是页面，是用来记一笔的按钮。
 
+### 之后怎么更新
+
+- **手动更新**：回到[官网](https://selwiro.github.io/MileNoteAndroid/)或 [GitHub Releases](https://github.com/Selwiro/MileNoteAndroid/releases) 下载新版 APK，直接覆盖安装。新旧版本用同一把签名，账本和设置会保留。
+- **用 Obtainium 收更新**：可以另装 [Obtainium](https://obtainium.imranr.dev/)（开源更新器，不是里程志的一部分）。在 Obtainium 右下角点「添加」，粘贴 `https://github.com/Selwiro/MileNoteAndroid` 后确认；以后有新版本会提示下载和安装。Obtainium 默认只取正式版，不要开启 prerelease。它只是可选的更新方式，不装也不影响手动下载和里程志里的「检查更新」。
+
 ## 先建车
 
 新账本的「总览」会显示「从第一笔记录开始」。点「开始设置我的车」，按三步来：

@@ -15,6 +15,18 @@ Refuelling, charging, parking, insurance, repairs and scheduled maintenance all 
 
 [**Website & download**](https://selwiro.github.io/MileNoteAndroid/en/) · [**User guide (Chinese)**](https://selwiro.github.io/MileNoteAndroid/manual/) · [Issues](https://github.com/Selwiro/MileNoteAndroid/issues)
 
+## Install and updates
+
+Download the APK from the [website](https://selwiro.github.io/MileNoteAndroid/en/) or [GitHub Releases](https://github.com/Selwiro/MileNoteAndroid/releases). To receive new versions automatically, subscribe to this repository with [Obtainium](https://obtainium.imranr.dev/):
+
+[<img src="https://selwiro.github.io/MileNoteAndroid/assets/img/obtainium-badge.png" alt="Get it on Obtainium" height="48">](obtainium://app/%7B%22id%22%3A%22com.milenote.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSelwiro%2FMileNoteAndroid%22%2C%22author%22%3A%22Selwiro%22%2C%22name%22%3A%22%E9%87%8C%E7%A8%8B%E5%BF%97%20MileNote%22%7D)
+
+1. Install [Obtainium](https://obtainium.imranr.dev/) first — it is a separate open-source updater, not part of MileNote.
+2. Tap the badge above, or open Obtainium and tap **Add** at the bottom right. Paste `https://github.com/Selwiro/MileNoteAndroid`.
+3. Confirm. Obtainium follows GitHub Releases (stable releases only by default); Android checks that the downloaded APK is signed by the same key before updating.
+
+Obtainium is optional: manual APK downloads and the in-app "Check for updates" (under **Me → About**) keep working as before.
+
 ## Screenshots
 
 Screenshots come from the built-in demo data (all data is synthetic). The interface keeps evolving — see the [website](https://selwiro.github.io/MileNoteAndroid/en/#screenshots) for the latest screens.
