@@ -2,9 +2,9 @@
 <resources>
     <!-- 应用窗口背景（Splash / 首帧），深色见 values-night/colors.xml -->
     <color name="window_background">#F6FAFC</color>
-    <!-- 自适应图标背景层：纯白实色，不能用透明（桌面会露出黑色底板）。
+    <!-- 自适应图标背景层：沿用原 logo 的米白底 #F9F7F7，不能用透明（桌面会露出黑色底板）。
          前景只留车 / 路 / 书签，白卡片与投影不再烤进前景（MIUI 白底页会露灰边）。 -->
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#F9F7F7</color>
     <!-- 品牌基色（仅非 Compose 场景使用，Compose 侧以 ui/theme/Color.kt 为准） -->
     <color name="brand_primary">#55758B</color>
     <color name="brand_secondary">#7E9EAF</color>
