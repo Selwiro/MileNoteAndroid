@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · MileNote</title>
+  <meta name="description" content="MileNote Android privacy policy: your data stays on your device by default. No account, no ads, no analytics.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://selwiro.github.io/MileNoteAndroid/privacy/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <link rel="alternate" hreflang="en" href="https://selwiro.github.io/MileNoteAndroid/privacy/en/">
+  <link rel="alternate" hreflang="x-default" href="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1115" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="里程志 MileNote">
+  <meta property="og:title" content="Privacy Policy · MileNote">
+  <meta property="og:description" content="MileNote Android privacy policy: your data stays on your device by default. No account, no ads, no analytics.">
+  <meta property="og:url" content="https://selwiro.github.io/MileNoteAndroid/privacy/en/">
+  <meta property="og:image" content="https://selwiro.github.io/MileNoteAndroid/assets/og.png">
+  <link rel="icon" href="../../assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../../assets/favicon-16.png" sizes="16x16" type="image/png">
+  <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+  <link rel="manifest" href="../../assets/../site.webmanifest">
+  <link rel="stylesheet" href="../../assets/style.css?v=20261223b">
+  <link rel="stylesheet" href="../../assets/legal.css?v=20261227">
+  <script>
+    /* 在样式加载前定好主题，避免深色模式闪白 */
+    (function () {
+      try {
+        var stored = localStorage.getItem('milenote-theme');
+        var theme = stored === 'dark' || stored === 'light'
+          ? stored
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.add('js');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body class="legal-page">
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="brand" href="../../">
+        <img src="../../assets/img/brand-tile.png" width="30" height="30" alt="">
+        <span class="brand-name">MileNote</span>
+        <span class="brand-latin" lang="zh-CN">里程志</span>
+      </a>
+      <div class="header-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle light or dark mode" aria-pressed="false">
+          <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z"/></svg>
+        </button>
+        <a class="lang-switch" href="../" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/Selwiro/MileNoteAndroid/releases">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="legal-main">
+    <div class="wrap legal-wrap">
+      <nav class="legal-breadcrumb" aria-label="Breadcrumb">
+        <a href="../../">Home</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span aria-current="page">Privacy Policy</span>
+      </nav>
+      <article class="legal-body">
+  <h1>MileNote Privacy Policy</h1>
+<p class="legal-meta">Applies to: MileNote Android (<code>com.milenote.android</code>), version 0.36.0 and later<br>
+Effective date: 2026-12-27 · Policy version: 1.9 (2026-12-27: distribution-channel and update notes; fuel-price requests now read nationwide static JSON and the adjustment calendar only, with no province name or id)<br>
+Developer: Selwiro · Contact: selwiro@outlook.com<br>
+Public URL: <a href="https://selwiro.github.io/MileNoteAndroid/privacy/en/">https://selwiro.github.io/MileNoteAndroid/privacy/en/</a></p>
+<p class="legal-intro">This policy applies to MileNote for Android distributed through the official GitHub Releases, Google Play
+and other app stores. How your installed version is updated may depend on the channel (see section 4).</p>
+<nav class="legal-toc" aria-label="On this page">
+  <p class="legal-toc-title">On this page</p>
+  <ul class="legal-toc-list"><li><a href="#1-summary">1. Summary</a></li><li><a href="#2-data-the-app-processes">2. Data the app processes</a></li><li><a href="#3-permissions">3. Permissions</a></li><li><a href="#4-network-paths-and-third-parties">4. Network paths and third parties</a></li><li><a href="#5-sharing-and-disclosure">5. Sharing and disclosure</a></li><li><a href="#6-retention-and-deletion">6. Retention and deletion</a></li><li><a href="#7-your-rights">7. Your rights</a></li><li><a href="#8-security">8. Security</a></li><li><a href="#9-children">9. Children</a></li><li><a href="#10-changes">10. Changes</a></li><li><a href="#11-contact">11. Contact</a></li></ul>
+</nav>
+<h3 id="1-summary">1. Summary</h3>
+<ul>
+<li><strong>Local-first.</strong> Ledgers, vehicle photos and settings live only on your device. The developer has no
+  server and never receives your ledger.</li>
+<li><strong>No account.</strong> No sign-up, no email/phone collection, no device identifiers, no contacts/SMS access.</li>
+<li><strong>No ads, analytics or crash reporting.</strong> The app itself bundles no advertising, analytics or crash SDK.</li>
+<li><strong>Two permissions only:</strong> network and coarse location — no camera or photo-library permission is requested.</li>
+<li><strong>Only four network paths:</strong> update check (official GitHub build only), your own WebDAV server, a vehicle-image URL you
+  provide, and nationwide static fuel-price JSON plus the adjustment calendar (all HTTPS, see section 4). OCR photos are chosen in the
+  system photo picker and processed entirely on the device; nothing is uploaded and no network is used.</li>
+<li><strong>Your data, your control:</strong> export JSON/CSV at any time, delete everything in-app, or uninstall.</li>
+</ul>
+<h3 id="2-data-the-app-processes">2. Data the app processes</h3>
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table (scroll horizontally)">
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Purpose</th>
+<th>Stored in</th>
+<th>Leaves the device?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ledger: vehicles, expenses, refuels/charges, maintenance, notes, amounts, mileage, custom categories</td>
+<td>Bookkeeping, statistics, fuel/electricity analysis, reminders</td>
+<td>App-private storage (single <code>version:2</code> JSON file, not additionally encrypted)</td>
+<td><strong>No</strong>, unless you export it or enable WebDAV sync</td>
+</tr>
+<tr>
+<td>Vehicle photos</td>
+<td>Display in dashboard/garage</td>
+<td>On device, embedded in the ledger</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Receipt/pump photos you pick in the system photo picker (OCR)</td>
+<td>Recognize amount/volume/date</td>
+<td><strong>Memory only — never written to disk</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>OCR language model files (bundled in the APK)</td>
+<td>On-device Chinese/English receipt text recognition</td>
+<td>Copied from the APK to app-private storage (<code>filesDir</code>) on first use</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Settings: language, theme, units, reminders, WebDAV address/username, fuel-price region, last backup time</td>
+<td>Remember preferences</td>
+<td>Local DataStore</td>
+<td>No</td>
+</tr>
+<tr>
+<td>WebDAV password</td>
+<td>Connect to your server</td>
+<td>AES-256-GCM encrypted with an Android Keystore key</td>
+<td>No (used only against your server)</td>
+</tr>
+<tr>
+<td>WebDAV encryption password (optional)</td>
+<td>Encrypt the uploaded ledger</td>
+<td>AES-256-GCM encrypted with an Android Keystore key</td>
+<td>No (used only on-device to encrypt/decrypt the remote file)</td>
+</tr>
+<tr>
+<td>Coarse location → province/city</td>
+<td>Match local fuel prices</td>
+<td>Only the province/city name; coordinates are not stored</td>
+<td>No (reverse geocoding is handled by the OS)</td>
+</tr>
+<tr>
+<td>Fuel-price cache: province/city, per-grade prices and adjustment info, fetch time</td>
+<td>Show the last result first and avoid repeat requests on the same day</td>
+<td>On-device SharedPreferences (same file as the remembered location)</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Backup files (JSON/CSV)</td>
+<td>Backup and migration</td>
+<td>A location you choose</td>
+<td>You decide; the app does not keep a copy</td>
+</tr>
+<tr>
+<td>App version</td>
+<td>Compared locally with the latest GitHub release (official GitHub build only)</td>
+<td>Memory</td>
+<td><strong>No</strong> — not sent (see section 4)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The app does <strong>not</strong> request or collect: camera permission or photos, precise or background location,
+contacts, SMS, call logs, calendar, microphone, notification permission, advertising ID, installed-app
+list, or clipboard content.</p>
+<h3 id="3-permissions">3. Permissions</h3>
+<ul>
+<li><strong>Network</strong> — update check (official GitHub build only), WebDAV sync, vehicle-image URLs you provide, and fuel prices (nationwide static JSON and the adjustment calendar; no request parameters).</li>
+<li><strong>Coarse location</strong> — only to derive province/city for the local fuel-price card. Coordinates are
+  neither stored nor uploaded; no location history is built.</li>
+</ul>
+<h3 id="4-network-paths-and-third-parties">4. Network paths and third parties</h3>
+<ol>
+<li><strong>Update check (official GitHub build only).</strong> If you installed from GitHub Releases, the app offers
+   "Check for updates". On your request it sends a plain GET to <code>api.github.com</code> for this project's release
+   list, with only ordinary headers (<code>Accept</code>, <code>User-Agent</code>); it does <strong>not</strong> send your ledger, the app
+   version, or personal data (GitHub sees your IP). The comparison happens on-device. Versions installed
+   from Google Play or another app store are updated by that store and do <strong>not</strong> ask GitHub for updates.</li>
+<li><strong>WebDAV (your server).</strong> Only when you configure and enable it. Without encryption, the ledger is
+   uploaded as <strong>plain JSON</strong> to the server you specify (release builds allow <code>https://</code> only). You can also
+   enable encrypted upload under Settings → WebDAV sync: the remote file is then AES-256-GCM ciphertext whose
+   key is derived from your separate encryption password with PBKDF2-SHA256 (600,000 iterations, 16-byte salt,
+   12-byte IV), and encryption/decryption happens on your device. You and your provider control the server and
+   its data; the developer cannot access it. The connection password and encryption password are both encrypted
+   locally. Use a server you trust — without encryption the JSON contains your records and embedded photos.
+   The encryption password cannot be recovered; if you forget it, the remote ledger cannot be decrypted.</li>
+<li><strong>Vehicle-image URL you provide.</strong> The app downloads the image from that URL, whose server sees your IP.</li>
+<li><strong>Nationwide static fuel-price JSON and the adjustment calendar (all HTTPS).</strong> When you open the fuel page,
+   the app tries, in order, publicly hosted HTTPS sources that publish nationwide static JSON: the
+   daily-updated wangzhaolong616-byte/oil-price dataset on <code>cdn.jsdelivr.net</code> / <code>raw.githubusercontent.com</code>
+   (retail prices for 31 provincial-level regions and the adjustment-direction forecast), with
+   ZhangHowie/oilpulse-cn's nationwide province-price snapshot as a fallback (and the fanzbus/oil-price
+   dataset in the same schema, currently unavailable and kept only as a last resort). To show the "next
+   price change" date the app also reads the public adjustment-window ICS calendar of immoke/china-oil-ics on
+   the same CDNs (derived from the official State Council holiday schedule; it contains no personal data).
+   <strong>These static JSON / ICS requests carry no parameters and send no province name, province id, city,
+   coordinates, account, ledger data or images.</strong>
+   <strong>All requests use HTTPS and the app has no cleartext network exception.</strong>
+   The province/city name obtained from location or remembered on the device is used only on-device to pick
+   the price to display from the nationwide data already downloaded; coordinates are neither stored nor uploaded.
+   As of 2026-12-27 the province-parameterised third-party fuel APIs and the Sinopec price-zone API have
+   been removed; fuel-price requests no longer send any regional information.
+   The fetched result (per-grade prices and adjustment info) plus its fetch time is cached on-device only
+   and is never uploaded; the app does not auto-request again on the same calendar day, refreshes
+   automatically on a new day, and the card also offers manual refresh. If the fetch fails, the last
+   successful price is kept and labelled with its fetch time; when there is no on-device cache at all,
+   bundled reference values are shown with a notice.</li>
+<li><strong>Website/store/project links</strong> open in your browser; the app does not read page content.</li>
+</ol>
+<p><strong>OCR does not use the network and needs no camera.</strong> Receipt recognition uses the Tesseract engine bundled
+in the APK (Tesseract4Android, Apache-2.0) together with the tessdata_fast Chinese/English language models,
+entirely on the device. Receipt images and recognized text are <strong>never uploaded</strong> and no third-party service
+is contacted. Receipt/pump photos are chosen by you in the system photo picker (Photo Picker) and handed to
+the engine — the app does not request camera permission, does not open the camera, and does not read images
+you have not selected. On first use the model files are copied from the APK to app-private storage
+(<code>filesDir</code>) for the engine to read; they are not written into the ledger and are not exposed externally.</p>
+<p>No advertising, push, analytics, crash-reporting, social-login or payment SDK is integrated. The
+third-party component list is available in the app under Settings → About → Open-source licenses; all
+runtime dependencies use open-source licenses (Apache-2.0 / BSD-3-Clause / MIT).</p>
+<h3 id="5-sharing-and-disclosure">5. Sharing and disclosure</h3>
+<p>We do not sell, rent or share your ledger. Data leaves the device only in the network paths described above
+(all fuel-price requests use HTTPS and carry no parameters). OCR never uploads images or
+sends any metrics to a third party. The developer has no server and therefore holds no copy to disclose.</p>
+<h3 id="6-retention-and-deletion">6. Retention and deletion</h3>
+<p>Data persists on your device until you delete it: Settings → Backup &amp; restore → "Delete all data",
+or uninstall/clear app data. Deletion is irreversible — export a JSON backup first. Exported backups are
+under your control.</p>
+<h3 id="7-your-rights">7. Your rights</h3>
+<p>You can view, correct, export and delete your data in-app. Because the developer holds no copy, access
+or deletion requests to the developer are normally unnecessary; contact selwiro@outlook.com for help.</p>
+<h3 id="8-security">8. Security</h3>
+<p>The ledger sits in app-private storage protected by the Android sandbox and your device lock; the local
+ledger and JSON backups are not additionally encrypted — keep them safe. The WebDAV password is encrypted
+with an AES-256-GCM Keystore key. WebDAV uploads are plain JSON by default; with encryption enabled the remote
+file is AES-256-GCM ciphertext whose key is derived from your encryption password with PBKDF2-SHA256
+(600,000 iterations, 16-byte salt, 12-byte IV). That password is likewise encrypted with a Keystore key and
+stored only on the device, and the developer cannot access it; it cannot be recovered, and forgetting it means
+the remote file can no longer be decrypted. Release builds reject cleartext HTTP and allow HTTPS only
+(local loopback debug addresses excepted); all fuel-price sources are HTTPS. There is no cloud account,
+so there is no account-takeover path.</p>
+<h3 id="9-children">9. Children</h3>
+<p>The app is a bookkeeping tool for car owners, not directed to children, and does not knowingly collect
+children's personal data.</p>
+<h3 id="10-changes">10. Changes</h3>
+<p>This policy may change with app releases. Material changes (e.g. new network features or third-party
+SDKs) will be noted in release notes and/or the store listing, with the effective date updated above.
+Continued use after an update means you accept the revised policy.</p>
+<h3 id="11-contact">11. Contact</h3>
+<p>Developer: Selwiro · Email: selwiro@outlook.com
+Repository: https://github.com/Selwiro/MileNoteAndroid</p>
+  <p class="legal-back"><a href="../../">← Back to MileNote home</a></p>
+</article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="../../assets/img/brand-tile.png" width="26" height="26" alt="">
+        <span>MileNote</span>
+      </div>
+      <p class="footer-note">This website doesn’t use analytics or tracking.</p>
+      <p class="footer-copy">© <span id="year">2026</span> MileNote</p>
+    </div>
+  </footer>
+
+  <script src="../../assets/app.js?v=20261223b" defer></script>
+</body>
+</html>

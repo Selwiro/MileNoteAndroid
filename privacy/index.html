@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私政策 · 里程志 MileNote</title>
+  <meta name="description" content="里程志 MileNote Android 隐私政策：数据默认只保存在手机本机，无账号、无广告、无统计。">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <link rel="alternate" hreflang="zh-CN" href="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <link rel="alternate" hreflang="en" href="https://selwiro.github.io/MileNoteAndroid/privacy/en/">
+  <link rel="alternate" hreflang="x-default" href="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <meta name="theme-color" content="#f5f9fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1115" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="里程志 MileNote">
+  <meta property="og:title" content="隐私政策 · 里程志 MileNote">
+  <meta property="og:description" content="里程志 MileNote Android 隐私政策：数据默认只保存在手机本机，无账号、无广告、无统计。">
+  <meta property="og:url" content="https://selwiro.github.io/MileNoteAndroid/privacy/">
+  <meta property="og:image" content="https://selwiro.github.io/MileNoteAndroid/assets/og.png">
+  <link rel="icon" href="../assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="../assets/favicon-16.png" sizes="16x16" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <link rel="manifest" href="../assets/../site.webmanifest">
+  <link rel="stylesheet" href="../assets/style.css?v=20261223b">
+  <link rel="stylesheet" href="../assets/legal.css?v=20261227">
+  <script>
+    /* 在样式加载前定好主题，避免深色模式闪白 */
+    (function () {
+      try {
+        var stored = localStorage.getItem('milenote-theme');
+        var theme = stored === 'dark' || stored === 'light'
+          ? stored
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.add('js');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body class="legal-page">
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="brand" href="../">
+        <img src="../assets/img/brand-tile.png" width="30" height="30" alt="">
+        <span class="brand-name">里程志</span>
+        <span class="brand-latin">MileNote</span>
+      </a>
+      <div class="header-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="切换浅色或深色模式" aria-pressed="false">
+          <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>
+          <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z"/></svg>
+        </button>
+        <a class="lang-switch" href="en/" hreflang="en" lang="en">EN</a>
+        <a class="btn btn-primary btn-sm" href="../manual/">用户手册</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="legal-main">
+    <div class="wrap legal-wrap">
+      <nav class="legal-breadcrumb" aria-label="面包屑">
+        <a href="../">首页</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span aria-current="page">隐私政策</span>
+      </nav>
+      <article class="legal-body">
+  <h1>里程志 MileNote 隐私政策</h1>
+<p class="legal-meta">适用：里程志 MileNote Android 客户端（<code>com.milenote.android</code>）0.36.0 及之后版本<br>
+生效日期：2026-12-27　·　政策版本：1.9（2026-12-27：更新分发渠道与更新方式说明；油价请求只读取全国静态 JSON 与调价日历，不发送省份名称或编号）<br>
+开发者：Selwiro　·　联系方式：selwiro@outlook.com<br>
+公开地址：<a href="https://selwiro.github.io/MileNoteAndroid/privacy/">https://selwiro.github.io/MileNoteAndroid/privacy/</a></p>
+<p class="legal-intro">本政策适用于通过官方 GitHub Releases、Google Play 及其他应用商店发布的里程志 Android 版。
+不同渠道安装的版本，更新方式可能不同（见第四节）。</p>
+<nav class="legal-toc" aria-label="本页目录">
+  <p class="legal-toc-title">本页目录</p>
+  <ul class="legal-toc-list"><li><a href="#_1">一、摘要</a></li><li><a href="#_2">二、我们处理哪些数据</a></li><li><a href="#_3">三、权限说明</a></li><li><a href="#_4">四、联网场景与第三方</a></li><li><a href="#_5">五、数据共享、转让与公开披露</a></li><li><a href="#_6">六、存储期限与删除</a></li><li><a href="#_7">七、你的权利</a></li><li><a href="#_8">八、安全</a></li><li><a href="#_9">九、儿童</a></li><li><a href="#_10">十、政策更新</a></li><li><a href="#_11">十一、联系我们</a></li></ul>
+</nav>
+<h2 id="_1">一、摘要</h2>
+<ul>
+<li><strong>本地优先</strong>：数据、车辆照片、设置都只存在你的手机本地；开发者<strong>没有服务器</strong>，也不会收到你的数据。</li>
+<li><strong>无账号</strong>：不需要注册、登录，不收集手机号、邮箱、通讯录、短信、设备标识符。</li>
+<li><strong>无广告、无统计埋点、无崩溃上报</strong>：应用自身不集成任何广告、统计或崩溃分析 SDK。</li>
+<li><strong>只有两项权限</strong>：网络、粗略位置，用途见第三节；拒绝后其余功能照常可用。应用不申请相机或照片权限。</li>
+<li><strong>会联网的只有四类场景</strong>：检查更新（仅官方 GitHub 版）、你选择的 WebDAV 备份服务器、你填写的车辆图片 URL、
+  全国静态油价 JSON 与调价日历（全部 HTTPS，见第四节）。OCR 照片由系统照片选择器选择、全部在本机完成，不联网、不上传。</li>
+<li><strong>你掌握数据</strong>：可随时导出 JSON 备份 / CSV，或在应用内删除全部数据；卸载即删除。</li>
+</ul>
+<h2 id="_2">二、我们处理哪些数据</h2>
+<div class="table-scroll" role="region" tabindex="0" aria-label="表格（可横向滚动）">
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>用途</th>
+<th>存放位置</th>
+<th>是否会离开设备</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据：车辆、费用记录、加油/充电、保养、备注、金额、里程、自定义分类</td>
+<td>记账、统计、油耗/电耗、保养提醒</td>
+<td>应用私有目录（单文件 <code>version:2</code> JSON，未额外加密）</td>
+<td><strong>否</strong>。除非你主动导出，或主动开启 WebDAV 同步</td>
+</tr>
+<tr>
+<td>车辆照片</td>
+<td>总览与车辆卡片展示</td>
+<td>随数据保存在本机（base64）</td>
+<td>否</td>
+</tr>
+<tr>
+<td>小票/加油机照片（你在系统照片选择器中选择，OCR 用）</td>
+<td>识别金额、加油量、日期</td>
+<td><strong>仅内存处理，不写入磁盘</strong></td>
+<td>否</td>
+</tr>
+<tr>
+<td>OCR 语言模型文件（随 APK 内置）</td>
+<td>端侧识别中文/英文小票文字</td>
+<td>首次识别时从 APK 复制到应用私有目录（<code>filesDir</code>）</td>
+<td>否</td>
+</tr>
+<tr>
+<td>设置项：语言、主题、单位、提醒、WebDAV 地址与用户名、油价地区、上次备份时间</td>
+<td>记住你的偏好</td>
+<td>本机 DataStore</td>
+<td>否</td>
+</tr>
+<tr>
+<td>WebDAV 密码</td>
+<td>连接你指定的服务器</td>
+<td>Android Keystore 的 AES-256-GCM 密钥加密后存本机</td>
+<td>否（只在连接你的服务器时使用）</td>
+</tr>
+<tr>
+<td>WebDAV 加密密码（可选）</td>
+<td>加密上传的远端数据</td>
+<td>Android Keystore 的 AES-256-GCM 密钥加密后存本机</td>
+<td>否（只在本机加解密远端文件时使用）</td>
+</tr>
+<tr>
+<td>大致位置的省市结果</td>
+<td>「今日油价」匹配地区</td>
+<td>只保留省市名，不保存坐标</td>
+<td>否（系统 Geocoder 反查地名的处理由操作系统负责）</td>
+</tr>
+<tr>
+<td>油价缓存：省份/城市、各标号价格与调价信息、抓取时间</td>
+<td>进入油耗页先显示上次结果、当天不重复请求</td>
+<td>本机 SharedPreferences（与「记住的定位」同一文件）</td>
+<td>否</td>
+</tr>
+<tr>
+<td>备份文件（JSON / CSV）</td>
+<td>备份与迁移</td>
+<td>你选择的位置（系统文件选择器 / 分享）</td>
+<td>由你决定，应用不代管</td>
+</tr>
+<tr>
+<td>当前应用版本号</td>
+<td>在本机与 GitHub 上的最新版本比较（仅官方 GitHub 版）</td>
+<td>内存</td>
+<td><strong>否</strong>，不随请求发送（见第四节）</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>应用不请求、也不收集</strong>：相机权限与照片、精确定位、后台位置、通讯录、短信、通话记录、日历、麦克风、
+通知权限、广告标识符（AAID）、已安装应用列表、剪贴板内容。</p>
+<h2 id="_3">三、权限说明</h2>
+<div class="table-scroll" role="region" tabindex="0" aria-label="表格（可横向滚动）">
+<table>
+<thead>
+<tr>
+<th>权限</th>
+<th>使用场景</th>
+<th>拒绝后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INTERNET</code> 网络</td>
+<td>检查更新（仅官方 GitHub 版）、WebDAV 同步、加载你填写的车辆图片 URL、获取油价（全国静态 JSON 与调价日历，请求不带任何参数）</td>
+<td>手动记账不受影响</td>
+</tr>
+<tr>
+<td><code>ACCESS_COARSE_LOCATION</code> 粗略位置</td>
+<td>仅用于把大致位置换算成省市，匹配当地油价</td>
+<td>可手动选择油价地区</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>位置权限<strong>只在油耗页需要匹配地区时请求</strong>；应用不保存坐标、不上传坐标、不做位置轨迹。</p>
+<h2 id="_4">四、联网场景与第三方</h2>
+<ol>
+<li><strong>检查更新（仅官方 GitHub 版）</strong>：从 GitHub Releases 安装的版本提供「检查更新」；你点它时，
+   应用向 <code>api.github.com</code> 发起普通 GET 请求读取本项目的 Release 列表，只带 <code>Accept</code> / <code>User-Agent</code>
+   等常规请求头；<strong>不携带数据、版本号或个人数据</strong>（GitHub 会看到请求 IP）。版本比较在本机完成，
+   下载新版本由浏览器或系统完成。通过 Google Play 或其他应用商店安装的版本，更新由对应商店管理，
+   <strong>不会请求 GitHub 检查更新</strong>。</li>
+<li><strong>WebDAV 同步（你自己的服务器）</strong>：只在你配置并开启后使用。未开启加密时，应用把数据以<strong>明文 JSON</strong>
+   上传到你指定的服务器（正式版只允许 <code>https://</code>）。你也可以在「设置 → WebDAV 同步」开启加密上传：远端保存
+   AES-256-GCM 密文，密钥由你设置的独立加密密码经 PBKDF2-SHA256（600000 次迭代、16 字节盐、12 字节 IV）派生，
+   加解密在你的设备上完成。服务器地址与账号由你提供，数据由你与该服务商控制，开发者无法访问。连接密码与加密密码
+   都在本机加密保存；<strong>请使用你信任的服务器</strong>，未开启加密时数据 JSON 中含明文账目与照片。加密密码没有找回机制，
+   忘记后将无法解密远端数据。</li>
+<li><strong>车辆图片 URL（你填写的地址）</strong>：若你为车辆照片填写图片链接，应用会从该地址下载图片，
+   该地址的服务器会看到请求 IP。你也可以改用相册本地图片，完全不联网。</li>
+<li><strong>全国静态油价 JSON 与调价日历（全部 HTTPS）</strong>：进入油耗页时，应用按顺序尝试从公开 HTTPS 数据源
+   下载覆盖全国的静态 JSON：主源为 <code>cdn.jsdelivr.net</code> / <code>raw.githubusercontent.com</code> 上每日更新的
+   wangzhaolong616-byte/oil-price 公开数据集（31 个省级行政区零售价与调价方向预测），备用为
+   ZhangHowie/oilpulse-cn 的全国省级油价快照（以及与 oil-price 同格式的 fanzbus/oil-price 数据集，
+   当前不可用，仅作兜底）。为显示「下次调价」日期，应用还读取同一 CDN 上的 immoke/china-oil-ics 公开
+   调价窗口日历（ICS，按国务院官方节假日调休表推算，不含个人信息）。
+   <strong>这些静态 JSON / ICS 请求不携带任何参数，不发送省份名称、省份编号、城市、坐标、账号、账本数据或图片。</strong>
+   <strong>所有请求均为 HTTPS，应用没有任何明文网络请求例外。</strong>
+   应用只把定位或记忆得到的省市名在本机用于从已下载的全国数据中挑选要显示的价格，不保存、不上传坐标。
+   2026-12-27 起已移除按省份查询的第三方油价接口与中石化价区接口，油价请求不再发送任何地区信息。
+   获取结果（各标号价格、调价信息）与抓取时间只缓存本机，不上传；同一自然日内不自动重复请求，跨天自动刷新，
+   卡片也提供手动刷新。抓取失败时保留上次成功价格并标注获取时间；若本机没有缓存，则显示内置参考价并提示。</li>
+<li><strong>官网 / 商店 / 项目主页链接</strong>：点击后由浏览器打开，应用不读取浏览内容。</li>
+</ol>
+<p><strong>OCR 不联网</strong>：小票识别使用随 APK 内置的 Tesseract 引擎（Tesseract4Android，Apache-2.0）与
+tessdata_fast 中文/英文语言模型，全部在本机完成；小票图片与识别结果<strong>不上传</strong>，也不联系任何第三方服务器。
+小票/加油机照片由你在系统照片选择器（Photo Picker）中主动选择后交给引擎——应用不申请相机权限、不打开相机，
+也不读取你未选择的图片。模型文件只会在首次识别时从 APK 复制到应用私有目录（<code>filesDir</code>）供引擎读取，
+不写入数据、不对外暴露。</p>
+<p><strong>应用不集成</strong>广告、推送、统计、崩溃上报、社交登录、支付 SDK。第三方开源组件清单见 App 内
+「设置 → 关于 → 开源许可」，运行期依赖全部为开源许可（Apache-2.0 / BSD-3-Clause / MIT）。</p>
+<h2 id="_5">五、数据共享、转让与公开披露</h2>
+<ul>
+<li>我们<strong>不出售、不出租</strong>你的任何数据，也不向第三方共享你的数据。</li>
+<li>仅在上一节的联网场景中发生数据传输（GitHub 更新检查、你的 WebDAV 服务器、
+  你填写的图片 URL、全国静态油价 JSON 与调价日历（请求不携带任何参数））。OCR 不上传图片、不联网，
+  也不会向任何第三方发送识别指标。</li>
+<li>除法律法规明确要求或你另行同意外，不做其他共享或公开披露。开发者没有服务器，也不存在
+  「平台侧数据被调取」的库存数据。</li>
+</ul>
+<h2 id="_6">六、存储期限与删除</h2>
+<ul>
+<li>数据与设置<strong>只存在你的设备上</strong>，没有到期时间；开发者不保留副本。</li>
+<li>应用内：设置 → 备份与还原 → 「删除全部数据」可清除数据与设置。</li>
+<li>卸载应用或在系统设置中「清除数据」，本机数据即被删除。<strong>删除后无法恢复</strong>，请在删除或更换设备前
+  导出 JSON 备份。</li>
+<li>导出的备份文件由你保管，其保存、分享与删除由你控制。</li>
+</ul>
+<h2 id="_7">七、你的权利</h2>
+<p>你可以：访问/查看自己的数据（应用内直接查看）、更正（编辑记录）、导出（JSON/CSV）、删除（应用内删除或卸载）。
+由于开发者不持有你的数据，通常无需向开发者提出查阅/删除请求；如需协助，可联系 selwiro@outlook.com。</p>
+<h2 id="_8">八、安全</h2>
+<ul>
+<li>数据保存在应用私有目录，受 Android 沙箱与设备锁保护；<strong>本地数据与 JSON 备份文件未做额外加密</strong>，
+  请妥善保管。WebDAV 上传可选择加密（见下一条）。</li>
+<li>WebDAV 密码使用 Android Keystore 中的 AES-256-GCM 密钥加密，密文与随机 IV 存本机，密钥不出 Keystore。</li>
+<li>WebDAV 上传的数据默认为明文 JSON；开启加密后，远端文件为 AES-256-GCM 密文，密钥由你设置的加密密码经
+  PBKDF2-SHA256（600000 次迭代、16 字节盐、12 字节 IV）派生。加密密码同样由 Keystore 密钥加密后仅存本机，
+  开发者无法访问；该密码没有找回机制，忘记后将无法解密远端文件。</li>
+<li>正式版禁止明文 HTTP，只允许 HTTPS（仅本机回环调试地址例外）；油价数据源已全部为 HTTPS。</li>
+<li>无云端账号，因此不存在「账号被盗」导致数据泄露的路径；设备丢失的风险由系统锁屏与你的备份策略承担。</li>
+</ul>
+<h2 id="_9">九、儿童</h2>
+<p>应用是给车主记账用的工具，不面向儿童，也不会有意收集儿童个人信息。</p>
+<h2 id="_10">十、政策更新</h2>
+<p>本政策随版本更新。若有重大变化（例如新增联网功能或第三方 SDK），会在新版本说明与/或商店页面提示，
+并更新本文件顶部的生效日期；继续使用即表示接受更新后的政策。</p>
+<h2 id="_11">十一、联系我们</h2>
+<p>开发者：Selwiro
+邮箱：selwiro@outlook.com
+项目仓库：https://github.com/Selwiro/MileNoteAndroid</p>
+  <p class="legal-back"><a href="../">← 回到里程志首页</a></p>
+</article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="../assets/img/brand-tile.png" width="26" height="26" alt="">
+        <span>里程志 MileNote</span>
+      </div>
+      <p class="footer-note">里程志网站没有访问统计或追踪。</p>
+      <p class="footer-copy">© <span id="year">2026</span> 里程志 MileNote</p>
+    </div>
+  </footer>
+
+  <script src="../assets/app.js?v=20261223b" defer></script>
+</body>
+</html>
