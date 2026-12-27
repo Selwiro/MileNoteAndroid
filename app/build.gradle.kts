@@ -25,8 +25,10 @@ android {
         }
     }
 
-    // 发布签名可选：口令与密钥都不入库。提供 keystore/keystore.properties 或
+    // 签名可选：口令与密钥都不入库。提供 keystore/keystore.properties 或
     // MILENOTE_STORE_PASSWORD / MILENOTE_KEY_PASSWORD 时才启用签名，否则 assembleRelease 产出未签名 APK。
+    // release（正式应用签名密钥）签 GitHub Release APK；upload（独立的 upload key）只签上传 Google Play 的 AAB。
+    // 两把密钥都只放在已被 .gitignore 排除的 keystore/ 目录，绝不入库。
     signingConfigs {
         create("release") {
             val keystoreProps = Properties()
@@ -41,13 +43,43 @@ android {
             keyPassword = keystoreProps.getProperty("keyPassword")
                 ?: System.getenv("MILENOTE_KEY_PASSWORD")
         }
+        create("upload") {
+            val uploadProps = Properties()
+            val propsFile = rootProject.file("keystore/upload.properties")
+            if (propsFile.exists()) propsFile.inputStream().use { stream -> uploadProps.load(stream) }
+            storeFile = rootProject.file(
+                uploadProps.getProperty("storeFile") ?: "keystore/milenote-upload.jks"
+            )
+            storePassword = uploadProps.getProperty("storePassword")
+                ?: System.getenv("MILENOTE_UPLOAD_STORE_PASSWORD")
+            keyAlias = uploadProps.getProperty("keyAlias") ?: "milenote-upload"
+            keyPassword = uploadProps.getProperty("keyPassword")
+                ?: System.getenv("MILENOTE_UPLOAD_KEY_PASSWORD")
+        }
     }
 
-    // 只有密钥文件存在且口令齐全才给 release 挂签名；否则产出 app-release-unsigned.apk，保证任何人 clone 后能构建。
+    // 只有密钥文件存在且口令齐全才给该用途挂签名；否则 APK 产出 unsigned，保证任何人 clone 后能构建。
     val releaseSigningConfig = signingConfigs.getByName("release")
     val hasReleaseSigning = releaseSigningConfig.storeFile?.exists() == true &&
         !releaseSigningConfig.storePassword.isNullOrBlank() &&
         !releaseSigningConfig.keyPassword.isNullOrBlank()
+    val uploadSigningConfig = signingConfigs.getByName("upload")
+    val hasUploadSigning = uploadSigningConfig.storeFile?.exists() == true &&
+        !uploadSigningConfig.storePassword.isNullOrBlank() &&
+        !uploadSigningConfig.keyPassword.isNullOrBlank()
+
+    // ./build.sh bundle 会传 -PmilenoteSigning=upload，让 AAB 用 upload key 签名。
+    // 显式指定 upload 但缺密钥时直接失败，绝不悄悄退回正式应用签名密钥或未签名包。
+    val signingMode = (findProperty("milenoteSigning") as String?)?.trim()?.lowercase() ?: "release"
+    require(signingMode == "release" || signingMode == "upload") {
+        "milenoteSigning 只支持 release（默认，GitHub APK）或 upload（Google Play AAB）"
+    }
+    if (signingMode == "upload" && !hasUploadSigning) {
+        throw GradleException(
+            "milenoteSigning=upload 需要 keystore/upload.properties（storePassword / keyPassword）" +
+                "或 MILENOTE_UPLOAD_STORE_PASSWORD / MILENOTE_UPLOAD_KEY_PASSWORD"
+        )
+    }
 
     buildTypes {
         debug {
@@ -57,7 +89,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (hasReleaseSigning) releaseSigningConfig else null
+            signingConfig = when {
+                signingMode == "upload" -> uploadSigningConfig
+                hasReleaseSigning -> releaseSigningConfig
+                else -> null
+            }
         }
     }
 

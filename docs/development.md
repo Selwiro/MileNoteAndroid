@@ -130,15 +130,17 @@ https://mirrors.cloud.tencent.com/gradle/gradle-9.6.0-bin.zip
 
 Release 签名是可选的。没有配置签名密钥时，仍然可以完成构建，但产出的是 `app-release-unsigned.apk`。
 
-如需签名，请自行准备密钥，并在以下路径配置：
+GitHub Release APK 使用正式应用签名密钥；Google Play 上传的 AAB 使用另一把独立的 upload key：
 
-```text
-keystore/keystore.properties
-```
+| 用途 | 签名密钥 | 配置 |
+|---|---|---|
+| GitHub Release APK | 正式应用签名密钥 | `keystore/keystore.properties` |
+| Play 上传 AAB | 独立 upload key | `keystore/upload.properties`，构建参数 `-PmilenoteSigning=upload` |
 
-配置内容包括：
+两个 properties 文件格式相同：
 
 ```properties
+storeFile=keystore/xxx.jks
 storePassword=...
 keyAlias=...
 keyPassword=...
@@ -146,10 +148,26 @@ keyPassword=...
 
 也可以通过环境变量提供密码：
 
-- `MILENOTE_STORE_PASSWORD`
-- `MILENOTE_KEY_PASSWORD`
+- 应用签名密钥：`MILENOTE_STORE_PASSWORD` / `MILENOTE_KEY_PASSWORD`
+- upload key：`MILENOTE_UPLOAD_STORE_PASSWORD` / `MILENOTE_UPLOAD_KEY_PASSWORD`
 
 签名密钥、密码及相关敏感文件不得提交到 Git 仓库。
+
+### 上传 Google Play 的 AAB
+
+```bash
+./build.sh bundle
+```
+
+脚本调用 `:app:bundleRelease -PmilenoteSigning=upload`，用 upload key 签名 AAB，校验 AAB 签名后归档到
+`${MILENOTE_PLAY_OUT_DIR:-<APK 输出目录的同级 play/>}/milenote-<versionName>-android.aab` 并生成 `.sha256`。
+可以用 `MILENOTE_PLAY_OUT_DIR` 指定归档目录；设置 `MILENOTE_EXPECT_UPLOAD_CERT_SHA256` 时会比对上传证书指纹，
+不一致直接失败。
+
+首次上传前，需要在 Play Console 的「Play 应用签名 → 更改密钥」中选择
+「从 Java KeyStore 导出并上传密钥」，按 Play Console 给出的命令用官方 `pepk.jar` 与加密公钥把**正式应用签名密钥**
+（不是 upload key）加密上传。完成后 Play 会用同一把正式应用签名密钥给商店分发的包重新签名，商店版与 GitHub 版
+同包名同签名，可以互相覆盖更新。upload key 丢失可以向 Google 申请重置，不影响正式签名。
 
 ## 版本与发布
 

@@ -44,6 +44,7 @@
 ./gradlew :app:assembleDebug                   # 编译检查，产物在 app/build/outputs/apk/debug/
 ./build.sh debug                               # 编译 + 归档到 dist/
 ./build.sh release                             # R8 +（有密钥时）签名，归档到 dist/ 并生成 .sha256
+./build.sh bundle                              # 用 upload key 签 AAB（Play 上传包），归档 + .sha256
 ```
 
 首次构建会下载 Gradle 9.6.0 与依赖；中国大陆网络可 `export MILENOTE_ALIYUN=1` 走阿里云镜像，
@@ -57,6 +58,12 @@ wrapper 发行包下载慢时改 `gradle/wrapper/gradle-wrapper.properties` 的 
 （该目录已被 `.gitignore` 排除）或环境变量 `MILENOTE_STORE_PASSWORD` / `MILENOTE_KEY_PASSWORD`，
 密钥路径可用 `storeFile` 覆盖。未提供时 release 构建产出 `app-release-unsigned.apk`，不影响任何人 clone 后构建。
 **绝不**把口令写进代码、文档或提交信息。换签名会导致老用户无法覆盖安装，密钥需单独备份。
+
+**Google Play 上传包**另用一把 upload key：`keystore/milenote-upload.jks` + `keystore/upload.properties`（同样不入库，
+口令可用 `MILENOTE_UPLOAD_STORE_PASSWORD` / `MILENOTE_UPLOAD_KEY_PASSWORD`）。`./build.sh bundle` 会传
+`-PmilenoteSigning=upload`，用 upload key 签 AAB、用 keytool 验签后归档 `milenote-<版本>-android.aab`；
+GitHub Release APK 仍用正式应用签名密钥。首次上传前按 Play Console 的 pepk 流程把**正式应用签名密钥**（不是 upload key）
+交给 Play App Signing；本地的正式密钥必须离线多份加密备份，upload key 丢失可向 Google 重置。
 
 ## 验收（每次 UI 改动）
 
