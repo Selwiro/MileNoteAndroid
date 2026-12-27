@@ -2114,7 +2114,7 @@ private fun AboutPage(
 /**
  * 隐私与数据页：把「数据存在哪、要哪些权限、会连哪些服务」讲清楚。
  *
- * 不是正式法律文本（正式条款与源码见项目仓库）；文案与
+ * 本页是应用内摘要；正式条款是官网托管的隐私政策（下方「隐私政策」入口）。文案与
  * `work/docs/legal/privacy-policy.md`、官网「隐私与数据」屏保持同一口径。
  * 注意：不要出现「完全离线 / 绝不上传」这类绝对表述——检查更新、油价、WebDAV
  * 都会联网，只在用户主动触发或对应功能开启时发生。
@@ -2170,9 +2170,10 @@ private fun PrivacyPage() {
                     icon = MileNoteIcons.Location,
                     title = tr("粗略定位", "Approximate location"),
                     subtitle = tr(
-                        "仅用于把坐标反查成城市名以取城市油价；坐标不保存、不会上传；拒绝授权时回退省级价",
-                        "Only used to resolve a city for local fuel prices. Coordinates are not stored or " +
-                            "uploaded; without permission the app falls back to province-level prices.",
+                        "仅用于把坐标反查成省市名并在本机匹配油价地区；坐标不保存、不会上传；拒绝授权时回退已知地区",
+                        "Only used to resolve a province/city name for matching fuel prices on-device. " +
+                            "Coordinates are not stored or uploaded; without permission the app falls back " +
+                            "to a known region.",
                     ),
                     onClick = {},
                     showChevron = false,
@@ -2210,9 +2211,11 @@ private fun PrivacyPage() {
                 )
                 PrivacyBullet(
                     tr(
-                        "今日油价：中文界面且车辆有油箱时，按省 / 市名查询公开油价数据集；纯电车辆与英文界面不请求。",
-                        "Fuel prices: in Chinese, for vehicles with a fuel tank, the app queries public price " +
-                            "datasets by province or city name. EVs and the English UI make no such request.",
+                        "今日油价：中文界面且车辆有油箱时，只下载全国静态油价数据与调价日历；省份 / 城市只在本机匹配，请求不携带任何地区信息。纯电车辆与英文界面不请求。",
+                        "Fuel prices: in Chinese, for vehicles with a fuel tank, the app only downloads " +
+                            "nationwide static price data and the adjustment calendar; province/city is " +
+                            "matched on-device and requests carry no regional information. EVs and the " +
+                            "English UI make no such request.",
                     ),
                 )
                 PrivacyBullet(
@@ -2296,11 +2299,25 @@ private fun PrivacyPage() {
             SectionCard(title = tr("说明", "Notes")) {
                 PrivacyParagraph(
                     tr(
-                        "本页是应用内的隐私说明，不是正式法律文本。完整条款与源码见项目仓库。",
-                        "This page is an in-app explanation, not a formal legal document. " +
-                            "Full terms and source code are available in the project repository.",
+                        "本页是应用内的隐私摘要。完整条款见《里程志隐私政策》。",
+                        "This page is an in-app privacy summary. The full terms are in the MileNote Privacy Policy.",
                     ),
                     secondary = true,
+                )
+                SectionDivider()
+                SettingsMenuRow(
+                    icon = MileNoteIcons.FileText,
+                    title = tr("隐私政策", "Privacy Policy"),
+                    subtitle = tr("查看完整隐私政策", "View full privacy policy"),
+                    onClick = {
+                        openLink(
+                            tr(
+                                "https://selwiro.github.io/MileNoteAndroid/privacy/",
+                                "https://selwiro.github.io/MileNoteAndroid/privacy/en/",
+                            ),
+                        )
+                    },
+                    showChevron = false,
                 )
                 SectionDivider()
                 SettingsMenuRow(
