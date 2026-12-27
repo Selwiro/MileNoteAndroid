@@ -40,6 +40,17 @@
   letter-spacing: -0.035em;
 }
 
+.legal-body .legal-lang-note {
+  margin: -6px 0 20px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.legal-body .legal-lang-note a {
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
 .legal-meta {
   margin: 0 0 24px;
   padding: 16px 20px;
