@@ -247,53 +247,6 @@ class FuelPriceParsingTest {
         assertNull(FuelPriceRepository.parseOilPulseJson("北京", "北京", "{}"))
     }
 
-    // ---------------- 通用 JSON 解析（三种常见 schema） ----------------
-
-    @Test
-    fun `parses flat data object json`() {
-        val body = """
-            {"success":true,"data":{"province":"北京","p92":"7.45","p95":"7.93","p98":"8.66","p0":"7.11"}}
-        """.trimIndent()
-        val info = FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, body)!!
-        assertEquals(7.45, info.price92!!, 1e-9)
-        assertEquals(7.93, info.price95!!, 1e-9)
-    }
-
-    @Test
-    fun `parses list of provinces json`() {
-        val body = """
-            {"code":200,"data":[
-              {"province":"上海","p92":"7.50","p95":"7.98"},
-              {"province":"北京","p92":7.45,"p95":7.93,"p98":8.66,"p0":7.11}
-            ]}
-        """.trimIndent()
-        val info = FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, body)!!
-        assertEquals(7.45, info.price92!!, 1e-9)
-        assertEquals(8.66, info.price98!!, 1e-9)
-    }
-
-    @Test
-    fun `parses province keyed nested json`() {
-        val body = """
-            {"code":200,"data":{"北京":{"p92":7.45,"p95":7.93,"p98":8.66,"p0":7.11}}}
-        """.trimIndent()
-        val info = FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, body)!!
-        assertEquals(7.45, info.price92!!, 1e-9)
-        assertEquals(7.11, info.price0!!, 1e-9)
-    }
-
-    @Test
-    fun `json for other province is rejected`() {
-        val body = """{"success":true,"data":{"province":"上海","p92":"7.50"}}"""
-        assertNull(FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, body))
-    }
-
-    @Test
-    fun `invalid json returns null instead of throwing`() {
-        assertNull(FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, "<html>502</html>"))
-        assertNull(FuelPriceRepository.parseJsonFuelPrice("北京", "北京", null, ""))
-    }
-
     // ---------------- 数据新鲜度（上游停更 / 调价未滚动） ----------------
 
     /** fanzbus 文件的元信息齐全：用于验证「价格没变但数据已过期」的判定。 */
@@ -613,12 +566,8 @@ class FuelPriceParsingTest {
             override suspend fun fetch(location: FuelLocation): FuelPriceInfo? =
                 FuelPriceInfo("云南", price92 = 8.52)
         }
-        // 这个用例只验旧的「差价快照」回退路径；关掉中石化价区源，曲靖不会改价。
-        val repo = FuelPriceRepository(
-            listOf(provinceOnly),
-            citySnapshot = snapshot,
-            cityZones = CityZoneProvider { null },
-        )
+        // 这个用例只验「差价快照」回退路径；曲靖没有差价记录，价格保持不变。
+        val repo = FuelPriceRepository(listOf(provinceOnly), citySnapshot = snapshot)
         val provinceLocation = FuelLocation(FuelRegions.bySlug("yunnan")!!, null)
         assertEquals(8.52, repo.fetch(provinceLocation)!!.price92!!, 1e-9)
         val unknownCity = FuelLocation(FuelRegions.bySlug("yunnan")!!, "曲靖")
@@ -652,10 +601,10 @@ class FuelPriceParsingTest {
     // ---------------- 多源回退顺序 ----------------
 
     @Test
-    fun `default sources use the live static datasets first and the retired fanzbus last`() {
-        // fanzbus 账号 2026-12-21 起 404；不能再挡在 oil-price 前面白等一次请求。
+    fun `default sources only use nationwide static json without province parameters`() {
+        // 只保留全国静态 JSON：不带 province 查询参数的第三方 API / 中石化价区接口都不再默认请求。
         assertEquals(
-            listOf("oil-price-json", "oilpulse-json", "vvhan-json", "oioweb-json", "tenapi-json", "fanzbus-json"),
+            listOf("oil-price-json", "oilpulse-json", "fanzbus-json"),
             FuelPriceRepository.defaultSources().map { it.id },
         )
     }

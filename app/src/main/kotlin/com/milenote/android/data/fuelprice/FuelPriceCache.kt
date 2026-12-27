@@ -63,7 +63,7 @@ class FuelPriceCache(context: Context) {
          * - 10（2026-12-21）：城市价恢复——中石化价区价叠加到省价（8 个多价区省）；
          *   旧缓存只有省级价，作废重抓一次。
          */
-        const val CACHE_VERSION = 10
+        const val CACHE_VERSION = 11
 
         private val json = Json { ignoreUnknownKeys = true }
 

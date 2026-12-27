@@ -88,7 +88,7 @@ data class PriceSurcharge(
  * 最近一次拿到的「城市价 - 省价」差价表（内存），给 [FuelPriceRepository.withCityPrice] 用。
  *
  * 只有 fanzbus 数据集带城市级价格，而它经常停更；停更时它的**差价**仍然有效，
- * 于是省价源（oil-price / oilpulse / 公共 API）拿到的新价可以按差价推回城市价。
+ * 于是全国静态省价源（oil-price / oilpulse）拿到的新价可以按差价推回城市价。
  */
 class CityPriceSnapshot {
 
@@ -195,22 +195,23 @@ interface FuelPriceSource {
 /**
  * 多数据源油价仓库：按顺序尝试，命中即返回；全部失败返回 null（由调用方决定显示缓存还是参考价）。
  *
- * 数据源（增加顺序即回退顺序）：
+ * 数据源（增加顺序即回退顺序，全部是**全国静态 JSON**，请求不携带省市等任何参数）：
  * 1. `oil-price-json`：每日更新的 31 省零售价 + 当前调价窗口方向（东方财富零售价 + 原油模型预测，
  *    上游 GitHub Actions 每天发布静态 JSON，经 jsDelivr 读取；全部 HTTPS）；
  * 2. `oilpulse-json`：另一份每日快照（31 省价格，无调价方向，作价格兜底）；
- * 3. `vvhan-json` / `oioweb-json` / `tenapi-json`：免费 HTTPS 公共 API（格式各异，用通用 JSON 解析）；
- * 4. `fanzbus-json`：城市级差价 + 预测方向；2026-12-21 实测仓库与账号均 404，退到末尾，
+ * 3. `fanzbus-json`：城市级差价 + 预测方向；2026-12-21 实测仓库与账号均 404，退到末尾，
  *    只作为「有同 schema 镜像 / 以后恢复」的兜底，正常不会被请求；
- * 5. 参考价由 [referenceInfo] 提供（只有无本地缓存且全部失败时才会用到）。
+ * 4. 参考价由 [referenceInfo] 提供（只有无本地缓存且全部失败时才会用到）。
  *
  * 不再抓 qiyoujiage.com：该站只有 HTTP（release 默认禁明文），且调价方向曾明显滞后/错误。
+ * 也不再请求任何按省份查询的第三方油价 API（vvhan / oioweb / tenapi）或中石化价区接口：
+ * 城市只在本机用来匹配全国静态 JSON 的省份/城市价格，不随油价请求发出。
  *
  * 「下次调价」日期不取 oil-price 的 `next.date`（上游按历史间隔中位数估算的窗口），
  * 而取按国务院节假日调休表推算的调价窗口日历，见 [OIL_WINDOW_CALENDAR_URLS]。
  *
- * 省价命中后，若定位到城市且该省有中石化价区（8 个省），再用 [withCityZonePrice] 把价格换成
- * 市级价区价（城市→价区表见 [SinopecCityZones]）；价区源失败 / 未知城市一律退回省级价。
+ * 省价命中后，若定位到城市且全国静态快照里该省有城市级价格，可用静态差价推算城市价
+ * （见 [withCityPrice]）；没有城市级数据时显示省级价。
  *
  * 缓存与刷新周期不在这里：见 [FuelPriceCache]（同一天内只自动刷新一次，手动刷新不受限）。
  */
@@ -218,7 +219,6 @@ internal class FuelPriceRepository(
     sources: List<FuelPriceSource>? = null,
     private val client: OkHttpClient = defaultClient(),
     private val citySnapshot: CityPriceSnapshot = CityPriceSnapshot(),
-    private val cityZones: CityZoneProvider = SinopecCityZoneProvider(client),
 ) {
     private val sources: List<FuelPriceSource> = sources ?: defaultSources(client, citySnapshot)
 
@@ -239,7 +239,7 @@ internal class FuelPriceRepository(
             if (info == null || !info.hasPrice) continue
             val labeled = info.copy(source = source.id)
             if (!info.dataStale) {
-                return@withContext complete(withCityZonePrice(withCityPrice(labeled, location), location))
+                return@withContext complete(withCityPrice(labeled, location))
             }
             if (staleFallback == null) staleFallback = labeled
         }
@@ -321,23 +321,6 @@ internal class FuelPriceRepository(
             cityLevel = true,
             cityEstimated = true,
         )
-    }
-
-    /**
-     * 省级价补成市级「价区价」：中石化销售公司价区表（[SinopecCityZones]）。
-     *
-     * 只在省份有多价区、且已知城市时调用；同一省每天只请求一次（[SinopecCityZoneProvider] 缓存）。
-     * 请求失败 / 城市不在表里 / 返回结构不对都原样返回省级价；`cityLevel` 已经为 true 的
-     * （老快照推算过）也不覆盖。价格本身是同一轮调价，不改 `nextAdjustmentText` 等字段。
-     */
-    private suspend fun withCityZonePrice(info: FuelPriceInfo, location: FuelLocation): FuelPriceInfo {
-        if (info.cityLevel) return info
-        val city = location.cityName?.takeIf { it.isNotBlank() } ?: return info
-        if (SinopecCityZones.zoneIdsFor(location.province.name, city) == null) return info
-        val zones = runCatching {
-            withTimeout(SOURCE_TIMEOUT_MS) { cityZones.zonesFor(location.province.name) }
-        }.getOrNull() ?: return info
-        return applySinopecZonePrice(info, location.province.name, city, zones)
     }
 
     /** 无缓存且全部失败时的内置参考价（明确标记 isFallback）。 */
@@ -456,24 +439,6 @@ internal class FuelPriceRepository(
     ) {
         override fun parse(provinceName: String, regionName: String, body: String): FuelPriceInfo? =
             parseOilPulseJson(regionName, provinceName, body)
-    }
-
-    /** 通用 JSON 数据源：把响应丢给 [parseJsonFuelPrice]，字段名按常见写法匹配。 */
-    private class JsonApiSource(
-        client: OkHttpClient,
-        override val id: String,
-        private val urlBuilder: (String) -> String,
-    ) : HttpSource(client) {
-        override suspend fun fetch(location: FuelLocation): FuelPriceInfo? = withContext(Dispatchers.IO) {
-            val province = location.province.name
-            val body = runCatching { getText(urlBuilder(province)) }.getOrNull() ?: return@withContext null
-            parseJsonFuelPrice(
-                regionName = DataLabels.region(location.displayName),
-                provinceName = province,
-                cityName = location.cityName?.let(FuelRegions::shortCityName),
-                body = body,
-            )
-        }
     }
 
     companion object {
@@ -690,8 +655,10 @@ internal class FuelPriceRepository(
             .build()
 
         /**
-         * 默认回退顺序：两个每日更新的静态 JSON 数据集 → 三个免费 HTTPS JSON API
+         * 默认回退顺序：两个每日更新的全国静态 JSON 数据集
          * → fanzbus（2026-12-21 起 404，只留作同 schema 镜像 / 恢复后的兜底）。
+         *
+         * 所有请求都是不带参数的静态文件 URL；按省份/城市取价只在本机解析已下载的全量 JSON。
          */
         fun defaultSources(
             client: OkHttpClient = defaultClient(),
@@ -700,24 +667,9 @@ internal class FuelPriceRepository(
             return listOf(
                 OilPriceJsonSource(client),
                 OilPulseJsonSource(client),
-                JsonApiSource(client, "vvhan-json") { province ->
-                    "https://api.vvhan.com/api/oil?province=${urlEncode(province)}"
-                },
-                JsonApiSource(client, "oioweb-json") { province ->
-                    "https://api.oioweb.cn/api/common/oilPrice?province=${urlEncode(province)}"
-                },
-                JsonApiSource(client, "tenapi-json") { province ->
-                    "https://tenapi.cn/v2/oilprice?province=${urlEncode(province)}"
-                },
                 FanzbusJsonSource(client, citySnapshot),
             )
         }
-
-        private fun urlEncode(value: String): String =
-            java.net.URLEncoder.encode(value, Charsets.UTF_8.name())
-
-        private val TREND_UP_RE = Regex("上调|上涨|涨幅")
-        private val TREND_DOWN_RE = Regex("下调|下跌|跌幅")
 
         private const val FANZBUS_BASE = "https://cdn.jsdelivr.net/gh/fanzbus/oil-price@main/data"
         private const val PRICES_URL = "$FANZBUS_BASE/prices.json"
@@ -928,105 +880,5 @@ internal class FuelPriceRepository(
          * 上游 `next.date` 是**生效日期**（13 日 0 时生效 = 12 日 24 时），所以这里不再追加「24 时」，
          * 避免显示成「13 日 24 时」而晚一天。离今天太远/非法返回 null。
          */
-        /**
-         * 通用 JSON 解析：不绑定某个 API 的 schema。
-         *
-         * 找到「包含省份名」的对象（字段值或键名均可），把它的整棵子树摊平成 `路径 -> 字符串`，
-         * 再按常见字段名（p92 / price92 / 92# / 92号汽油 …）取 2–20 之间的数字。
-         * 这样 vvhan / oioweb / tenapi 这类格式不同的免费 API 能共用一套解析；解析不到就是 null。
-         */
-        internal fun parseJsonFuelPrice(
-            regionName: String,
-            provinceName: String,
-            cityName: String?,
-            body: String,
-        ): FuelPriceInfo? {
-            val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return null
-            val candidates = mutableListOf<Map<String, String>>()
-            fun flatten(element: JsonElement, path: String, out: MutableMap<String, String>, depth: Int) {
-                if (depth > 8) return
-                when (element) {
-                    is JsonObject -> element.entries.forEach { (key, value) ->
-                        val next = if (path.isEmpty()) key else "$path.$key"
-                        when (value) {
-                            is JsonPrimitive -> out[next] = value.content
-                            else -> flatten(value, next, out, depth + 1)
-                        }
-                    }
-                    is JsonArray -> element.forEachIndexed { index, value ->
-                        flatten(value, "$path[$index]", out, depth + 1)
-                    }
-                    else -> Unit
-                }
-            }
-
-            fun collect(element: JsonElement, depth: Int) {
-                if (depth > 6) return
-                when (element) {
-                    is JsonObject -> {
-                        val flat = mutableMapOf<String, String>()
-                        flatten(element, "", flat, 0)
-                        val blob = flat.keys.joinToString(" ") + " " + flat.values.joinToString(" ")
-                        if (blob.contains(provinceName) || (cityName != null && cityName.length >= 2 && blob.contains(cityName))) {
-                            candidates.add(flat)
-                        }
-                        element.values.forEach { collect(it, depth + 1) }
-                    }
-                    is JsonArray -> element.forEach { collect(it, depth + 1) }
-                    else -> Unit
-                }
-            }
-
-            collect(root, 0)
-            // 越具体的对象（字段越少）越优先：避免用根对象把「第一个省」的价格当成目标省。
-            for (flat in candidates.distinct().sortedBy { it.size }) {
-                val price92 = findPrice(flat, "92")
-                val price95 = findPrice(flat, "95")
-                val price98 = findPrice(flat, "98")
-                val price0 = findPrice(flat, "0")
-                if (price92 == null && price95 == null && price98 == null && price0 == null) continue
-                return FuelPriceInfo(
-                    regionName = regionName,
-                    price92 = price92,
-                    price95 = price95,
-                    price98 = price98,
-                    price0 = price0,
-                    nextAdjustmentText = findText(flat, listOf("nextadjust", "next_adjust", "tiaozheng", "adjust")),
-                    trend = findTrend(flat),
-                )
-            }
-            return null
-        }
-
-        private fun findPrice(flat: Map<String, String>, grade: String): Double? {
-            val gradePattern = Regex("(^|[^0-9])${Regex.escape(grade)}(#|号)?($|[^0-9])")
-            val prefer = Regex(
-                "(?i)(p|price|q|gas|youjia|oil)?_?${Regex.escape(grade)}(#|号)?$",
-            )
-            // 先按「键名末尾就是该标号」精确匹配，避免 92 命中 192、95 命中 1995 之类。
-            flat.entries
-                .firstOrNull { (key, value) ->
-                    prefer.containsMatchIn(key) && value.toDoubleOrNull()?.let { it in 2.0..20.0 } == true
-                }
-                ?.let { return it.value.toDoubleOrNull() }
-            return flat.entries.firstOrNull { (key, value) ->
-                gradePattern.containsMatchIn(key) && value.toDoubleOrNull()?.let { it in 2.0..20.0 } == true
-            }?.value?.toDoubleOrNull()
-        }
-
-        private fun findText(flat: Map<String, String>, keywords: List<String>): String? =
-            flat.entries.firstOrNull { (key, value) ->
-                keywords.any { key.lowercase().contains(it) } && value.length in 2..40
-            }?.value
-
-        private fun findTrend(flat: Map<String, String>): String? {
-            val values = flat.values
-            return when {
-                values.any { TREND_UP_RE.containsMatchIn(it) } -> "上调"
-                values.any { TREND_DOWN_RE.containsMatchIn(it) } -> "下调"
-                values.any { it.contains("搁浅") } -> "搁浅"
-                else -> null
-            }
-        }
     }
 }
