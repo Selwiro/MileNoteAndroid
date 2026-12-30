@@ -20,6 +20,10 @@
       
       
         
+          <link rel="alternate" href="/MileNoteAndroid/manual/" hreflang="zh">
+        
+          <link rel="alternate" href="/MileNoteAndroid/manual/en/" hreflang="en">
+        
       
       
       <link rel="icon" href="../assets/brand/favicon-32.png">
@@ -145,6 +149,32 @@
     
       <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
     
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="/MileNoteAndroid/manual/" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/MileNoteAndroid/manual/en/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
     
     
       
@@ -1062,7 +1092,7 @@
 <h2 id="_4">哪些功能会联网<a class="headerlink" href="#_4" title="复制本节链接">&para;</a></h2>
 <ul>
 <li><strong>检查更新：</strong> 点「我的 → 关于 → 检查更新」时请求 GitHub，只读取版本信息，不包含账本内容。</li>
-<li><strong>今日油价：</strong> 只在中文界面、能加油的车辆上出现。取价请求走 HTTPS，只发送省份，不发送账本、记录、图片或定位坐标。定位用于在本机把城市对应到价位。</li>
+<li><strong>今日油价：</strong> 只在中文界面、能加油的车辆上出现。取价只从 HTTPS 下载全国静态油价 JSON 与调价日历，请求不带任何参数，不发送省份、城市、账本、记录、图片或定位坐标。定位只在本机用来从全国数据里挑出对应价格。</li>
 <li><strong>WebDAV 同步：</strong> 只连接你填的服务器和文件地址，按设置上传、下载或合并。正式版只接受 HTTPS。详见 <a href="../webdav/">WebDAV 同步</a>。</li>
 </ul>
 <p>不打开这些功能，就不会因为账号、推送或统计在后台联网。应用也没有后台定时同步任务。</p>
