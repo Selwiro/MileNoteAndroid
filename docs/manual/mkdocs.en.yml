@@ -1,0 +1,86 @@
+site_name: MileNote User Guide
+site_description: User guide for MileNote on Android
+site_url: https://selwiro.github.io/MileNoteAndroid/manual/en/
+docs_dir: docs/en
+site_dir: site-en
+use_directory_urls: true
+
+theme:
+  name: material
+  language: en
+  logo: assets/brand/brand-tile.png
+  favicon: assets/brand/favicon-32.png
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search:
+      lang:
+        - en
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      permalink_title: Copy link to this section
+  - pymdownx.details
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Everyday use:
+      - Cars & expenses: cars-and-expenses.md
+      - Fuel & electricity: fuel-and-electricity.md
+      - Service: maintenance.md
+      - Vehicle report: reports.md
+      - Receipt scanning: receipts.md
+  - Data & sync:
+      - Import data: import.md
+      - Backup & restore: backup-and-restore.md
+      - WebDAV sync: webdav.md
+      - Data check: health.md
+  - Settings & more:
+      - Settings & other features: settings.md
+      - Data & privacy: privacy.md
+      - FAQ and limitations: faq.md
+  - Back to website: https://selwiro.github.io/MileNoteAndroid/en/
+
+extra:
+  generator: false
+  alternate:
+    - name: 中文
+      link: /MileNoteAndroid/manual/
+      lang: zh
+    - name: English
+      link: /MileNoteAndroid/manual/en/
+      lang: en
+
+copyright: MileNote · Android user guide · Applies to 1.1.0

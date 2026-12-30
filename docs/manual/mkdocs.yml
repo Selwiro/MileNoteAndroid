@@ -2,6 +2,8 @@ site_name: 里程志用户手册
 site_description: 里程志 MileNote 的 Android 用户手册
 site_url: https://selwiro.github.io/MileNoteAndroid/manual/
 docs_dir: docs
+exclude_docs: |
+  en/
 use_directory_urls: true
 
 theme:
@@ -75,5 +77,12 @@ nav:
 
 extra:
   generator: false
+  alternate:
+    - name: 中文
+      link: /MileNoteAndroid/manual/
+      lang: zh
+    - name: English
+      link: /MileNoteAndroid/manual/en/
+      lang: en
 
 copyright: 里程志 MileNote · Android 用户手册 · 适用 1.1.0

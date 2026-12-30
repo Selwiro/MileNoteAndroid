@@ -14,7 +14,7 @@ MileNote is an **open-source, native, local-first Android companion for your car
 
 No account is needed, and your data is stored on your phone by default — it never depends on a developer server. To sync between devices, you can connect your own WebDAV storage and optionally enable encrypted upload.
 
-[Official website](https://selwiro.github.io/MileNoteAndroid/en/) · [User guide (Chinese)](https://selwiro.github.io/MileNoteAndroid/manual/) · [Issues](https://github.com/Selwiro/MileNoteAndroid/issues)
+[Official website](https://selwiro.github.io/MileNoteAndroid/en/) · [User guide](https://selwiro.github.io/MileNoteAndroid/manual/en/) · [Chinese guide](https://selwiro.github.io/MileNoteAndroid/manual/) · [Issues](https://github.com/Selwiro/MileNoteAndroid/issues)
 
 ## Features
 

@@ -231,7 +231,7 @@ fun MineScreen(
                 ) {
                     MineValueRow(
                         icon = MileNoteIcons.FileText,
-                        title = tr("使用手册", "Chinese manual"),
+                        title = tr("使用手册", "User guide"),
                         onClick = { openManualInCustomTab(context) },
                     )
                     SectionDivider()

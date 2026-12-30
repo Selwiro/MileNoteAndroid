@@ -14,7 +14,7 @@
 
 应用无需注册账号，数据默认保存在手机本地，不依赖开发者服务器。需要在不同设备之间同步时，也可以连接自己的 WebDAV 存储服务，并可选开启加密上传。
 
-[官方网站](https://selwiro.github.io/MileNoteAndroid/) · [用户手册](https://selwiro.github.io/MileNoteAndroid/manual/) · [问题反馈](https://github.com/Selwiro/MileNoteAndroid/issues)
+[官方网站](https://selwiro.github.io/MileNoteAndroid/) · [用户手册](https://selwiro.github.io/MileNoteAndroid/manual/) · [英文手册](https://selwiro.github.io/MileNoteAndroid/manual/en/) · [问题反馈](https://github.com/Selwiro/MileNoteAndroid/issues)
 
 ## 主要功能
 
