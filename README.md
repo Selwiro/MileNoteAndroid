@@ -10,11 +10,16 @@
 
 ![里程志 MileNote：Android 用车小助手界面预览](https://raw.githubusercontent.com/Selwiro/MileNoteAndroid/gh-pages/assets/img/readme-cover-zh.webp)
 
+<p align="center">
+  <a href="https://selwiro.github.io/MileNoteAndroid/">官方网站</a> ·
+  <a href="https://selwiro.github.io/MileNoteAndroid/manual/">用户手册</a> ·
+  <a href="https://github.com/Selwiro/MileNoteAndroid/issues">问题反馈</a> ·
+  <a href="#反馈与贡献">QQ 交流群</a>
+</p>
+
 里程志（MileNote）是一款**开源、原生、本地优先的 Android 用车小助手**，支持多车管理、日常费用记录、油耗与电耗分析、保养计划和用车成本统计。
 
 应用无需注册账号，数据默认保存在手机本地，不依赖开发者服务器。需要在不同设备之间同步时，也可以连接自己的 WebDAV 存储服务，并可选开启加密上传。
-
-[官方网站](https://selwiro.github.io/MileNoteAndroid/) · [用户手册](https://selwiro.github.io/MileNoteAndroid/manual/) · [英文手册](https://selwiro.github.io/MileNoteAndroid/manual/en/) · [问题反馈](https://github.com/Selwiro/MileNoteAndroid/issues)
 
 ## 主要功能
 
@@ -45,7 +50,9 @@ cd MileNoteAndroid
 
 ## 反馈与贡献
 
-Bug 与建议请到 [Issues](https://github.com/Selwiro/MileNoteAndroid/issues) 反馈；Bug 请附应用版本（我的 → 关于）、手机型号与 Android 版本、复现步骤与实际表现，必要时附截图。请勿上传真实数据、小票或含个人信息的截图，演示与测试请使用合成数据。
+使用交流、功能讨论，欢迎加入 QQ 交流群：**1139816682**（[点击加群](https://qun.qq.com/universal-share/share?ac=1&authKey=42sZeX0IJIr0xkKnqyZLFndo7iW3rxbZmTtPctzCZZy13EwaCRmbKXn7xUA0Eswg&busi_data=eyJncm91cENvZGUiOiIxMTM5ODE2NjgyIiwidG9rZW4iOiJTQmFQQW5PUDg1TkxOays3OS9SQXJNRjcyNjlTMG5pbjZqVnBYTTNYdThtRzFVeis3d0g2bHBNWEphK0g3enZ5IiwidWluIjoiMTk5MzE1Njk0MiJ9&data=lPVtn2TKYKn_A-zvBf1wNjlTJOua30AnhUj93T_LPHm1y98mPSmx1dnV9sl_2kNprtHmdSiB6HxOluvbPXFeWQ&svctype=4&tempid=h5_group_info)）。
+
+Bug 与正式功能建议请优先到 [Issues](https://github.com/Selwiro/MileNoteAndroid/issues) 反馈，方便长期追踪；Bug 请附应用版本（我的 → 关于）、手机型号与 Android 版本、复现步骤与实际表现，必要时附截图。请勿上传真实数据、小票或含个人信息的截图，演示与测试请使用合成数据。
 
 较大的功能修改请先开 Issue 讨论实现方案。提交的 PR 需带 [Developer Certificate of Origin](https://developercertificate.org/) 签署（`git commit -s`，即提交信息末尾带 `Signed-off-by: 你的名字 <你的邮箱>`，表示你有权按 Apache-2.0 提交该贡献），并跑通上方的单测和编译。提交信息格式为 `type(范围): 摘要`；请勿提交真实数据、小票、签名密钥、密码或构建产物。
 
