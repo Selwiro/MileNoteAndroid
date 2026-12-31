@@ -65,8 +65,17 @@ wrapper 发行包下载慢时改 `gradle/wrapper/gradle-wrapper.properties` 的 
 `-PmilenoteSigning=upload -PmilenoteDist=play`，用 upload key 签 AAB、用 keytool 验签后归档 `milenote-<版本>-android.aab`；
 `-PmilenoteDist=play` 生成 Play 版（`BuildConfig.IS_PLAY_BUILD=true`：隐藏「检查更新」、不请求 `api.github.com`），
 默认 `github` 版保留 GitHub 更新检查；
-GitHub Release APK 仍用正式应用签名密钥。首次上传前按 Play Console 的 pepk 流程把**正式应用签名密钥**（不是 upload key）
-交给 Play App Signing；本地的正式密钥必须离线多份加密备份，upload key 丢失可向 Google 重置。
+
+**Play 签名分工已定并已验证（2026-12-31）**：Play App Signing 的**应用签名密钥就是正式应用签名密钥**
+（`milenote-release.jks`，不是 upload key）；Play 收到 upload key 签名的 AAB 后，用应用签名密钥重新签名再分发。因此：
+
+- GitHub Release APK 只用 `./build.sh release`（`milenote-release.jks`）签；这同时也是 Play 分发 APK 的签名证书。
+- Play AAB 只用 `./build.sh bundle`（`milenote-upload.jks`）签，只上传 AAB；AAB 的上传密钥证书与最终 APK 的
+  应用签名证书**本来就不同**，不要为了让两者相同而换密钥。
+- 两把密钥不得混用，不得重置/轮换应用签名密钥；upload key 丢失才向 Google 申请重置，并同步更新本机证书指纹配置。
+- 发布前复核：APK 用 `apksigner verify --print-certs`，AAB 用 `keytool -printcert -jarfile`；本机 `local.env` 设置
+  `MILENOTE_EXPECT_CERT_SHA256`（GitHub APK）与 `MILENOTE_EXPECT_UPLOAD_CERT_SHA256`（Play AAB），`./build.sh` 归档前会强制比对，
+  不一致直接失败。正式密钥必须离线多份加密备份。
 
 ## 验收（每次 UI 改动）
 

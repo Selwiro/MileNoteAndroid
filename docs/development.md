@@ -178,10 +178,14 @@ keyPassword=...
 ./dev-gradle.sh :app:assembleDebug -PmilenoteDist=play
 ```
 
-首次上传前，需要在 Play Console 的「Play 应用签名 → 更改密钥」中选择
-「从 Java KeyStore 导出并上传密钥」，按 Play Console 给出的命令用官方 `pepk.jar` 与加密公钥把**正式应用签名密钥**
-（不是 upload key）加密上传。完成后 Play 会用同一把正式应用签名密钥给商店分发的包重新签名，商店版与 GitHub 版
-同包名同签名，可以互相覆盖更新。upload key 丢失可以向 Google 申请重置，不影响正式签名。
+**Play 签名已完成配置（2026-12-31）**：在 Play Console 的「Play 应用签名 → 更改密钥」中，用官方 `pepk.jar`
+把**正式应用签名密钥**（不是 upload key）加密上传为 App Signing Key，并登记 upload key 证书。Play 会用同一把
+正式应用签名密钥给商店分发的包重新签名，因此商店版与 GitHub 版同包名、同签名，可以互相覆盖更新。
+
+之后发版固定分工：GitHub Release APK 用 `./build.sh release`（`milenote-release.jks`），Play 上传 AAB 用
+`./build.sh bundle`（`milenote-upload.jks`）。两把密钥不要混用；不要重置或轮换应用签名密钥。
+`MILENOTE_EXPECT_CERT_SHA256` / `MILENOTE_EXPECT_UPLOAD_CERT_SHA256` 可让 `./build.sh` 在归档前强制校验证书指纹
+（维护者本机 `local.env` 已配置）；upload key 丢失可以向 Google 申请重置，不影响正式签名。
 
 ## 版本与发布
 
