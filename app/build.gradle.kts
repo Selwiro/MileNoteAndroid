@@ -22,8 +22,8 @@ android {
         applicationId = "com.milenote.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 113
-        versionName = "1.2.0"
+        versionCode = 114
+        versionName = "1.2.1"
         vectorDrawables.useSupportLibrary = true
 
         // Play 版由 Google Play 管理更新，应用内不做 GitHub 更新检查（Play 政策要求）。

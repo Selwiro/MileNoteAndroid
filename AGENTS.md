@@ -6,7 +6,7 @@
 
 ## 现状
 
-- **1.2.0（versionCode 113，年度回顾 / 市级油价 / 手册入口，2026-12-23 已发布）**；之后按 semver（`1.2.x` 修 bug、`1.3.0` 加功能）。包名 `com.milenote.android`，
+- **1.2.0（versionCode 113，年度回顾 / 市级油价 / 手册入口，2026-12-23 已发布）**；**1.2.1（versionCode 114，含 Play 分发开关）已就绪、未发版**；之后按 semver（`1.2.x` 修 bug、`1.3.0` 加功能）。包名 `com.milenote.android`，
   minSdk 26 / targetSdk 36 / compileSdk 37（Android 17 局域网 WebDAV 授权留到 1.1）。界面中英双语（我的 → 外观 → 语言）。
 - Kotlin 2.4.21 + Jetpack Compose（BOM 2026.09.00、material3 1.5.0-beta02）+ Material 3 Expressive；
   AGP 9.5.0 / Gradle 9.6.0。**版本矩阵是实测跑通的，不要随手升级。**
