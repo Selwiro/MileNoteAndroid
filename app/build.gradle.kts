@@ -10,6 +10,14 @@ android {
     namespace = "com.milenote.android"
     compileSdk = 37
 
+    // 分发开关：./build.sh bundle 会传 -PmilenoteDist=play，生成 Google Play 版
+    // （隐藏「检查更新」、不请求 api.github.com）；默认 github 版保留 GitHub 自更新。
+    // 与签名（milenoteSigning）相互独立。
+    val distribution = (findProperty("milenoteDist") as String?)?.trim()?.lowercase() ?: "github"
+    require(distribution == "github" || distribution == "play") {
+        "milenoteDist 只支持 github（默认，GitHub 版）或 play（Google Play 版）"
+    }
+
     defaultConfig {
         applicationId = "com.milenote.android"
         minSdk = 26
@@ -17,6 +25,9 @@ android {
         versionCode = 113
         versionName = "1.2.0"
         vectorDrawables.useSupportLibrary = true
+
+        // Play 版由 Google Play 管理更新，应用内不做 GitHub 更新检查（Play 政策要求）。
+        buildConfigField("boolean", "IS_PLAY_BUILD", (distribution == "play").toString())
 
         // 只带 ARM 的 native 库：Tesseract4Android 同样按 ABI 分发 .so，x86 只用于模拟器调试，
         // 不进正式包；本机模拟器是 arm64 镜像，无需 x86 也能跑。

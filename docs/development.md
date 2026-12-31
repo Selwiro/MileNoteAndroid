@@ -159,10 +159,24 @@ keyPassword=...
 ./build.sh bundle
 ```
 
-脚本调用 `:app:bundleRelease -PmilenoteSigning=upload`，用 upload key 签名 AAB，校验 AAB 签名后归档到
+脚本调用 `:app:bundleRelease -PmilenoteSigning=upload -PmilenoteDist=play`，用 upload key 签名 AAB，校验 AAB 签名后归档到
 `${MILENOTE_PLAY_OUT_DIR:-<APK 输出目录的同级 play/>}/milenote-<versionName>-android.aab` 并生成 `.sha256`。
 可以用 `MILENOTE_PLAY_OUT_DIR` 指定归档目录；设置 `MILENOTE_EXPECT_UPLOAD_CERT_SHA256` 时会比对上传证书指纹，
 不一致直接失败。
+
+### 分发开关（GitHub / Google Play）
+
+`-PmilenoteDist` 控制分发渠道，默认 `github`，可取值 `github` / `play`（其他值构建直接失败）：
+
+- `github`（默认，`./build.sh release` / `debug`）：保留「检查更新」，会请求 GitHub Releases API。
+- `play`：`BuildConfig.IS_PLAY_BUILD = true`，关于页隐藏「检查更新」入口、代码不发 `api.github.com` 请求，
+  隐私说明改述为「应用更新由 Google Play 管理」；更新只能经 Google Play。
+
+`./build.sh bundle` 固定使用 `play`。本地看 Play 版界面：
+
+```bash
+./dev-gradle.sh :app:assembleDebug -PmilenoteDist=play
+```
 
 首次上传前，需要在 Play Console 的「Play 应用签名 → 更改密钥」中选择
 「从 Java KeyStore 导出并上传密钥」，按 Play Console 给出的命令用官方 `pepk.jar` 与加密公钥把**正式应用签名密钥**

@@ -1905,6 +1905,8 @@ private fun AboutPage(
     }
 
     fun checkForUpdates() {
+        // Google Play 版不提供应用内更新检查（政策要求只能经 Play 更新）；入口也一并隐藏。
+        if (BuildConfig.IS_PLAY_BUILD) return
         if (checkingUpdate) return
         checkingUpdate = true
         scope.launch {
@@ -1985,22 +1987,25 @@ private fun AboutPage(
             SectionCard(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             ) {
-                SettingsActionRow(
-                    icon = MileNoteIcons.Refresh,
-                    title = tr("检查更新", "Check for updates"),
-                    subtitle = tr("检查 GitHub 上是否有新版本", "Check GitHub for a new version"),
-                    enabled = !checkingUpdate,
-                    onClick = { checkForUpdates() },
-                    trailing = {
-                        if (checkingUpdate) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    },
-                )
-                SectionDivider()
+                // Google Play 版不提供 GitHub 自更新入口；更新由 Play 管理。
+                if (!BuildConfig.IS_PLAY_BUILD) {
+                    SettingsActionRow(
+                        icon = MileNoteIcons.Refresh,
+                        title = tr("检查更新", "Check for updates"),
+                        subtitle = tr("检查 GitHub 上是否有新版本", "Check GitHub for a new version"),
+                        enabled = !checkingUpdate,
+                        onClick = { checkForUpdates() },
+                        trailing = {
+                            if (checkingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        },
+                    )
+                    SectionDivider()
+                }
                 SettingsMenuRow(
                     icon = MileNoteIcons.Globe,
                     title = tr("官网", "Website"),
@@ -2158,10 +2163,17 @@ private fun PrivacyPage() {
                 SettingsMenuRow(
                     icon = MileNoteIcons.Globe,
                     title = tr("网络", "Network"),
-                    subtitle = tr(
-                        "检查更新、今日油价、你自己配置的 WebDAV 同步",
-                        "Update check, live fuel prices, and the WebDAV sync you configure",
-                    ),
+                    subtitle = if (BuildConfig.IS_PLAY_BUILD) {
+                        tr(
+                            "今日油价、你自己配置的 WebDAV 同步",
+                            "Live fuel prices, and the WebDAV sync you configure",
+                        )
+                    } else {
+                        tr(
+                            "检查更新、今日油价、你自己配置的 WebDAV 同步",
+                            "Update check, live fuel prices, and the WebDAV sync you configure",
+                        )
+                    },
                     onClick = {},
                     showChevron = false,
                 )
@@ -2202,13 +2214,22 @@ private fun PrivacyPage() {
                     ),
                     secondary = true,
                 )
-                PrivacyBullet(
-                    tr(
-                        "检查更新：点「检查更新」时才请求 GitHub（api.github.com），只读取版本信息，请求里不含任何数据内容。",
-                        "Update check: only when you tap Check for updates; it reads version info from GitHub " +
-                            "(api.github.com) and the request contains no data.",
-                    ),
-                )
+                if (BuildConfig.IS_PLAY_BUILD) {
+                    PrivacyBullet(
+                        tr(
+                            "应用更新：由 Google Play 管理，应用本身不检查更新。",
+                            "App updates: managed by Google Play; the app itself does not check for updates.",
+                        ),
+                    )
+                } else {
+                    PrivacyBullet(
+                        tr(
+                            "检查更新：点「检查更新」时才请求 GitHub（api.github.com），只读取版本信息，请求里不含任何数据内容。",
+                            "Update check: only when you tap Check for updates; it reads version info from GitHub " +
+                                "(api.github.com) and the request contains no data.",
+                        ),
+                    )
+                }
                 PrivacyBullet(
                     tr(
                         "今日油价：中文界面且车辆有油箱时，只下载全国静态油价数据与调价日历；省份 / 城市只在本机匹配，请求不携带任何地区信息。纯电车辆与英文界面不请求。",

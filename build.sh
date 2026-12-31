@@ -8,6 +8,9 @@
 #
 # 签名：release APK 用正式应用签名密钥；bundle AAB 用独立的 upload key（-PmilenoteSigning=upload），
 # 后者上传 Google Play（Play App Signing）后由 Google 用正式应用签名密钥重新签名。
+# 分发：bundle 固定产出 Play 版（-PmilenoteDist=play：隐藏「检查更新」、不请求 api.github.com）；
+# release / debug 默认 GitHub 版（保留检查更新）。看 Play 版界面可用
+# ./dev-gradle.sh :app:assembleDebug -PmilenoteDist=play。
 #
 # release 未签名时**不会**占用正式文件名，也不生成 .sha256（1.0 审查 #28）：
 # 只能归档成 ...-android-unsigned-<时间戳>.apk，且必须显式 --allow-unsigned；
@@ -38,7 +41,7 @@ fi
 case "$VARIANT" in
   release) TASKS=(":app:assembleRelease") ;;
   debug)   TASKS=(":app:assembleDebug") ;;
-  bundle)  TASKS=(":app:bundleRelease" "-PmilenoteSigning=upload") ;;
+  bundle)  TASKS=(":app:bundleRelease" "-PmilenoteSigning=upload" "-PmilenoteDist=play") ;;
   *) echo "用法：$0 [debug|release|bundle]" >&2; exit 2 ;;
 esac
 
